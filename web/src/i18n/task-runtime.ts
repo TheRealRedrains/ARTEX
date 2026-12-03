@@ -1,7 +1,12 @@
 import type { TFunction } from "i18next";
 
 import { localizedError } from "./errors";
+import { englishCatalogMatcher } from "./fixed-ui-text";
 import { scheduleRuntimeText } from "./schedule-runtime";
+import { taskMessages } from "./task-messages";
+
+// legacy-compat: the Chinese literals below match the legacy Chinese server messages;
+// the English server wording is recognized through the English catalog text.
 
 const messages: Record<string, string> = {
   请求正文过大: "taskUI.runtime.requestTooLarge",
@@ -35,6 +40,8 @@ const patterns: [RegExp, string][] = [
   [/^Worker 运行数量最多 (\d+)$/, "taskUI.runtime.workerLimit"],
   [/^task_ids 数量必须为 1-(\d+)$/, "taskUI.runtime.taskIdCount"],
 ];
+const englishTask = englishCatalogMatcher(taskMessages, "taskUI.runtime.");
+
 export function taskError(error: unknown, translate: TFunction): string {
   const value = scheduleRuntimeText(localizedError(error, translate), translate);
   if (messages[value]) return translate(messages[value]);
@@ -42,5 +49,7 @@ export function taskError(error: unknown, translate: TFunction): string {
     const match = pattern.exec(value);
     if (match) return translate(key, { limit: match[1] });
   }
+  const english = englishTask(value);
+  if (english) return translate(english.key, english.values);
   return value;
 }

@@ -69,7 +69,7 @@ function ScheduleTimeline({ schedule, loading }: { schedule?: TaskSchedule; load
   const { t: translate, i18n } = useLiveTranslation();
   const { formatTime, historyActionText, scheduleErrorText } = scheduleDisplay(
     translate,
-    i18n.resolvedLanguage ?? "zh-CN",
+    i18n.resolvedLanguage ?? "en",
   );
   if (loading) {
     return (
@@ -156,7 +156,7 @@ function ScheduleForm({
   saving: boolean;
 }) {
   const { t: translate, i18n } = useLiveTranslation();
-  const { weekdays } = scheduleDisplay(translate, i18n.resolvedLanguage ?? "zh-CN");
+  const { weekdays } = scheduleDisplay(translate, i18n.resolvedLanguage ?? "en");
   const [draft, setDraft] = React.useState(value);
   const [taskQuery, setTaskQuery] = React.useState("");
   const set = (patch: Partial<ScheduleInput>) => setDraft((v) => ({ ...v, ...patch }));
@@ -346,7 +346,7 @@ export default function SchedulesPage() {
     formatTime,
     statusText,
     scheduleErrorText,
-  } = scheduleDisplay(translate, i18n.resolvedLanguage ?? "zh-CN");
+  } = scheduleDisplay(translate, i18n.resolvedLanguage ?? "en");
   const [items, setItems] = React.useState<TaskSchedule[]>([]);
   const [tasks, setTasks] = React.useState<Task[]>([]);
   const [loading, setLoading] = React.useState(true);

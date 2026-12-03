@@ -38,7 +38,7 @@ type InterceptPending struct {
 	ToolInput      json.RawMessage `json:"tool_input"`
 	Status         string          `json:"status"`
 	DecisionSource string          `json:"decision_source"`
-	Reason         string          `json:"reason"` // 规则 message 或模型判定理由(前缀 [模型])
+	Reason         string          `json:"reason"` // rule message or the model's decision reason (prefix [Model])
 	DecidedAt      *time.Time      `json:"decided_at"`
 	CreatedAt      time.Time       `json:"created_at"`
 }
@@ -285,11 +285,14 @@ func scanInterceptApprovalRow(rows interface{ Scan(...any) error }, r *Intercept
 }
 
 // Keep legacy rows without decision_source consistent with their displayed source.
+// The Chinese LIKE patterns match legacy Chinese data written by older versions
+// (the manual allow/deny prefixes and the [Model] prefix).
 const approvalDecisionSource = `CASE
- WHEN ip.audit->>'decision_reason' LIKE '人工允许%' OR ip.audit->>'decision_reason' LIKE '人工拒绝%' THEN 'manual'
+ WHEN ip.audit->>'decision_reason' LIKE 'Manually allowed%' OR ip.audit->>'decision_reason' LIKE 'Manually denied%'
+   OR ip.audit->>'decision_reason' LIKE '人工允许%' OR ip.audit->>'decision_reason' LIKE '人工拒绝%' THEN 'manual'
  ELSE COALESCE(NULLIF(ip.decision_source,''), CASE
    WHEN ip.rule_id IS NOT NULL THEN 'rule'
-   WHEN ip.reason LIKE '[模型]%' THEN 'model' ELSE 'unknown' END)
+   WHEN ip.reason LIKE '[Model]%' OR ip.reason LIKE '[模型]%' THEN 'model' ELSE 'unknown' END)
  END`
 
 const approvalRowColumns = `ip.id, ip.rule_id, ip.conversation_id, ip.task_id, ip.agent_name,
@@ -314,10 +317,37 @@ func interceptSource(ruleID int64, reason string) string {
 	if ruleID != 0 {
 		return "rule"
 	}
-	if strings.HasPrefix(reason, "[模型]") {
+	if IsModelDecisionReason(reason) {
 		return "model"
 	}
 	return "unknown"
+}
+
+// Prefixes of intercept decision reasons that identify their source. The
+// legacy* variants match legacy Chinese data stored by older versions; new rows
+// are written with the English forms.
+const (
+	ModelDecisionReasonPrefix       = "[Model]"
+	legacyModelDecisionReasonPrefix = "[模型]"
+	ManualAllowDecisionReasonPrefix = "Manually allowed"
+	ManualDenyDecisionReasonPrefix  = "Manually denied"
+	legacyManualAllowDecisionPrefix = "人工允许"
+	legacyManualDenyDecisionPrefix  = "人工拒绝"
+)
+
+// IsModelDecisionReason reports whether reason came from the LLM fallback judge.
+func IsModelDecisionReason(reason string) bool {
+	return strings.HasPrefix(reason, ModelDecisionReasonPrefix) || strings.HasPrefix(reason, legacyModelDecisionReasonPrefix)
+}
+
+// IsManualDecisionReason reports whether reason records a manual allow/deny.
+func IsManualDecisionReason(reason string) bool {
+	for _, p := range []string{ManualAllowDecisionReasonPrefix, ManualDenyDecisionReasonPrefix, legacyManualAllowDecisionPrefix, legacyManualDenyDecisionPrefix} {
+		if strings.HasPrefix(reason, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func firstAudit(audits []*InterceptAudit) any {
@@ -478,7 +508,7 @@ func (d *DB) listInterceptsPage(taskID string, page, size int, filter InterceptA
 	if strings.HasPrefix(search, "#") {
 		id, err := strconv.ParseInt(strings.TrimPrefix(search, "#"), 10, 64)
 		if err != nil || id <= 0 {
-			return InterceptApprovalPage{}, fmt.Errorf("审批编号必须为 # 后接正整数")
+			return InterceptApprovalPage{}, fmt.Errorf("approval ID must be # followed by a positive integer")
 		}
 		add("ip.id", strconv.FormatInt(id, 10))
 	} else if search != "" {

@@ -14,7 +14,7 @@ import (
 // Task is a row in the task registry (1:1 with an exploration).
 type Task struct {
 	ID            int64      `json:"id"`
-	Name          string     `json:"name"` // 可选任务名称;空=未命名
+	Name          string     `json:"name"` // optional task name; empty = unnamed
 	Remark        string     `json:"remark"`
 	CategoryID    *int64     `json:"category_id,omitempty"`
 	CategoryName  string     `json:"category_name,omitempty"`
@@ -39,9 +39,9 @@ type Task struct {
 	LLMFailoverReason  string     `json:"llm_failover_reason,omitempty"`
 	SourceTaskIDs      []int64    `json:"source_task_ids,omitempty"`
 	CompanyIDs         []int64    `json:"company_ids,omitempty"`
-	ParentRef          string     `json:"parent_ref,omitempty"` // 父任务 id(编排 spawn 记录;空=顶层)
+	ParentRef          string     `json:"parent_ref,omitempty"` // parent task id (orchestration spawn record; empty = top level)
 	CreatedAt          time.Time  `json:"created_at"`
-	CompletedAt        *time.Time `json:"completed_at,omitempty"` // 进入终态(done/failed/timeout)的时刻;非终态为 nil
+	CompletedAt        *time.Time `json:"completed_at,omitempty"` // when it entered a terminal state (done/failed/timeout); nil when not terminal
 	// Optional active-runtime checkpoint; StopReason also persists a pending stop.
 	NoResultSeconds     int        `json:"no_result_seconds"`
 	NoResultMinFindings int        `json:"no_result_min_findings"`
@@ -49,19 +49,19 @@ type Task struct {
 	NoResultBaseSeconds int64      `json:"no_result_base_seconds"`
 	NoResultCheckedAt   *time.Time `json:"no_result_checked_at,omitempty"`
 	StopReason          string     `json:"stop_reason"`
-	// 任务级绝对墙钟超时。
-	TimeoutSeconds      int        `json:"timeout_seconds"`        // 0=不限时
-	FirstRunAt          *time.Time `json:"first_run_at,omitempty"` // 首次真正开始运行的时刻(非 created_at);nil=尚未运行
-	DeadlineAt          *time.Time `json:"deadline_at,omitempty"`  // = first_run_at + timeout_seconds;nil=不限或未运行
+	// Task-level absolute wall-clock timeout.
+	TimeoutSeconds      int        `json:"timeout_seconds"`        // 0 = no limit
+	FirstRunAt          *time.Time `json:"first_run_at,omitempty"` // when it first actually started running (not created_at); nil = not run yet
+	DeadlineAt          *time.Time `json:"deadline_at,omitempty"`  // = first_run_at + timeout_seconds; nil = no limit or not run yet
 	ActiveRunSeconds    int64      `json:"active_run_seconds"`
 	RunSegmentStartedAt *time.Time `json:"run_segment_started_at,omitempty"`
-	// planner 心跳触发间隔(秒)：距上轮 plan 结束/任务开始满该值且期间无触发 → 触发一轮。
-	// 下限=默认=300(5min)，低于一律抬到 300(在 CreateTask 归一)。见 docs/planner-trigger-impl-plan.md
+	// Planner heartbeat trigger interval (seconds): once this long has passed since the last plan round ended / the task started with no trigger in between → trigger a round.
+	// Lower bound = default = 300 (5min); anything lower is raised to 300 (normalized in CreateTask). See docs/planner-trigger-impl-plan.md
 	PlanHeartbeatSeconds int `json:"plan_heartbeat_seconds"`
-	// CoverageEnabled 是「资产覆盖度功能」总开关(默认 true)。false 时：不计算/不展示测试
-	// 覆盖度、不自动累积 task_scope(source=auto)、不给 agent 开放 add_task_scope/
-	// list_untested_assets、态势里不注入 coverage 块(scope 字段仍保留)。company 关联
-	// (task_scope kind=company)与此开关无关，永不受影响。见 db/task_scope.go。
+	// CoverageEnabled is the master switch of the "asset coverage feature" (default true). When false: test
+	// coverage is not computed/shown, task_scope (source=auto) is not accumulated automatically, add_task_scope/
+	// list_untested_assets are not exposed to agents, and no coverage block is injected into the situation (the scope field is still kept). Company links
+	// (task_scope kind=company) are independent of this switch and never affected. See db/task_scope.go.
 	CoverageEnabled   bool `json:"coverage_enabled"`
 	ShareGlobalAssets bool `json:"share_global_assets"`
 	// WorkerCount is the per-task concurrent work-agent count. 0 means use the
@@ -87,16 +87,16 @@ type TaskDeletePreparation struct {
 }
 
 // IsTerminal reports whether a task status is a terminal (finished) state.
-// 单一真源，替换散落各处的 done/failed 硬编码判定。
+// Single source of truth, replacing the done/failed checks hard-coded in various places.
 func IsTerminal(status string) bool {
 	return status == "done" || status == "failed" || status == "timeout"
 }
 
 // CreateTask creates an exploration + task in one transaction and returns the task.
-// timeoutSeconds is the task-level wall-clock budget (0 = 不限时); deadline_at is
+// timeoutSeconds is the task-level wall-clock budget (0 = no limit); deadline_at is
 // stamped later at first real run (see engine), not here.
-// MinPlanHeartbeatSeconds 是 planner 心跳间隔的下限 = 默认 = 10min。
-// 低于它(含缺省 0 / 负值 / 误配的小值)一律抬到 10min，防止把 planner 打爆。
+// MinPlanHeartbeatSeconds is the lower bound of the planner heartbeat interval = default = 10min.
+// Anything lower (including the default 0 / negative values / misconfigured small values) is raised to 10min, so the planner is not overwhelmed.
 const MinPlanHeartbeatSeconds = 600
 
 // MaxTaskSourceCount bounds the amount of live inherited context one task can
@@ -166,10 +166,10 @@ func normalizeWorkerCount(n int) int {
 
 func validateWorkerCount(n int) error {
 	if n < 0 {
-		return fmt.Errorf("Worker 运行数量不能为负数")
+		return fmt.Errorf("Worker count cannot be negative")
 	}
 	if n > MaxTaskWorkerCount {
-		return fmt.Errorf("Worker 运行数量最多 %d", MaxTaskWorkerCount)
+		return fmt.Errorf("Worker count can be at most %d", MaxTaskWorkerCount)
 	}
 	return nil
 }
@@ -188,7 +188,7 @@ func (d *DB) CreateTask(description, goal string, llmProfileID *int64, timeoutSe
 // with the task/exploration row.
 type TaskCreateOptions struct {
 	Schedule             *TaskScheduleInput
-	Name                 string // 可选任务名称;空=未命名
+	Name                 string // optional task name; empty = unnamed
 	CategoryID           *int64
 	SourceTaskIDs        []int64
 	CompanyIDs           []int64
@@ -198,16 +198,16 @@ type TaskCreateOptions struct {
 	NoResultMinFindings  int
 	NoResultMinSeverity  string
 	PlanHeartbeatSeconds int
-	// CoverageEnabled 是「资产覆盖度功能」开关;nil=默认开(true)，让不关心该开关的创建
-	// 路径(编排 spawn、老 API)沿用原行为。仅 web 创建任务时可显式传 false 关闭。
+	// CoverageEnabled is the "asset coverage feature" switch; nil = on by default (true), so creation
+	// paths that do not care about the switch (orchestration spawn, old API) keep the original behavior. Only web task creation may pass false explicitly to turn it off.
 	CoverageEnabled *bool
 	// ShareGlobalAssets allows reading unrelated global assets. The default is false.
 	ShareGlobalAssets bool
-	// WorkerCount 是本任务并发运行的工作 Agent 数;0/省略=用全局默认。上限 50。
+	// WorkerCount is the number of worker Agents this task runs concurrently; 0/omitted = use the global default. Max 50.
 	WorkerCount int
-	// Remark 是创建时可带的任务备注(最多 2000 字);空=无备注。
+	// Remark is the optional task note given at creation (at most 2000 characters); empty = no note.
 	Remark string
-	// InterceptRules 是任务级资产拦截规则,创建时随任务在同一事务内写入 task_intercept_rules。
+	// InterceptRules are the task-level asset intercept rules, written to task_intercept_rules in the same transaction as the task at creation.
 	InterceptRules []TaskInterceptRuleInput
 }
 
@@ -240,7 +240,7 @@ func (d *DB) CreateTaskWithOptions(description, goal string, opts TaskCreateOpti
 	// is global and shared, not isolated per task). Being a fact (not a special 'begin' kind) lets every
 	// intent uniformly connect to a fact node, including the first ones.
 	originPayload, _ := json.Marshal(map[string]any{
-		"summary":     "任务起点：" + description + "；目标：" + goal,
+		"summary":     "Task origin: " + description + "; goal: " + goal,
 		"description": description,
 		"goal":        goal,
 	})
@@ -260,7 +260,7 @@ VALUES ($1, 'fact', $2, 0, 'origin', 'system')`, expID, string(originPayload)); 
 	}
 	opts.Remark = strings.TrimSpace(opts.Remark)
 	if utf8.RuneCountInString(opts.Remark) > MaxTaskRemarkRunes {
-		return nil, fmt.Errorf("备注最多 %d 个字符", MaxTaskRemarkRunes)
+		return nil, fmt.Errorf("remarks can be at most %d characters", MaxTaskRemarkRunes)
 	}
 	var categoryName string
 	if opts.CategoryID != nil {
@@ -349,7 +349,7 @@ WITH requested(company_id, position) AS (
     FROM unnest($2::bigint[]) WITH ORDINALITY AS requested(company_id, position)
 ), inserted AS (
     INSERT INTO task_scope(task_id, kind, company_id, source, reason)
-    SELECT $1, 'company', companies.id, 'manual', '任务创建时关联企业'
+    SELECT $1, 'company', companies.id, 'manual', 'Company linked at task creation'
     FROM requested
     JOIN companies ON companies.id=requested.company_id
     ORDER BY requested.position
@@ -377,7 +377,7 @@ WHERE company_id=ANY($2::bigint[])`, taskID, companyIDs); err != nil {
 	}
 	if _, err := tx.Exec(`
 INSERT INTO task_asset_links(task_id, asset_id, source, source_summary)
-SELECT $1, asset.id, $3, '任务创建时关联企业：' || company.name
+SELECT $1, asset.id, $3, 'Company linked at task creation: ' || company.name
 FROM assets asset
 JOIN companies company ON company.id=asset.company_id
 WHERE asset.company_id=ANY($2::bigint[])
@@ -441,7 +441,7 @@ func scanTask(sc interface{ Scan(...any) error }) (*Task, error) {
 	return &t, nil
 }
 
-// SetParentRef records a task's parent task id (编排 agent spawn_task 关联).
+// SetParentRef records a task's parent task id (orchestration agent spawn_task link).
 func (d *DB) SetParentRef(id int64, parentRef string) error {
 	_, err := d.Exec(`UPDATE tasks SET parent_ref=NULLIF($2,'') WHERE id=$1`, id, parentRef)
 	return err
@@ -449,7 +449,7 @@ func (d *DB) SetParentRef(id int64, parentRef string) error {
 
 // ListTasks returns alive tasks with pinned tasks first, then newest ids.
 func (d *DB) ListTasks() ([]*Task, error) {
-	// id 是 BIGSERIAL，同一时刻创建的任务也有稳定且唯一的顺序。
+	// id is a BIGSERIAL, so tasks created at the same moment still have a stable and unique order.
 	rows, err := d.Query(`SELECT ` + taskCols + ` FROM tasks WHERE deleted_at IS NULL
 ORDER BY (pinned_at IS NOT NULL) DESC, pinned_at DESC NULLS LAST, id DESC`)
 	if err != nil {
@@ -717,14 +717,14 @@ func (d *DB) ClearOpenTaskRunSegments() (int64, error) {
 // StampFirstRun records a task's first-real-run moment and computes its absolute
 // deadline (= now + timeoutSeconds). Idempotent: only stamps when first_run_at is
 // still NULL, so restarts / re-entries keep the original clock. timeoutSeconds<=0
-// leaves deadline_at NULL (不限时). Returns the resulting deadline (nil = 不限/未变).
+// leaves deadline_at NULL (no limit). Returns the resulting deadline (nil = no limit/unchanged).
 func (d *DB) StampFirstRun(id int64, timeoutSeconds int) (*time.Time, error) {
 	var deadline *time.Time
 	err := d.QueryRow(`
 UPDATE tasks
    SET first_run_at = COALESCE(first_run_at, now()),
        deadline_at  = CASE
-           WHEN first_run_at IS NOT NULL THEN deadline_at            -- 已盖过章：不动
+           WHEN first_run_at IS NOT NULL THEN deadline_at            -- already stamped: leave as is
            WHEN $2 > 0 THEN now() + make_interval(secs => $2)
            ELSE NULL END
  WHERE id = $1

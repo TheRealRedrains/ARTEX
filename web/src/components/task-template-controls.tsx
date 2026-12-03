@@ -52,10 +52,10 @@ interface TemplateDraft {
   remark: string;
   categoryID: number | null;
   interceptRules: AssetInterceptRuleInput[];
-  workerCount: string; // 输入框用字符串;空/0=用全局默认
+  workerCount: string; // string for the input; empty/0 = use the global default
 }
 
-// TemplateSeed 是「另存为模板」时从创建表单带入的初值。
+// TemplateSeed holds the initial values carried over from the create form when using "Save as template".
 type TemplateSeed = Pick<
   TemplateDraft,
   "description" | "goal" | "remark" | "categoryID" | "interceptRules" | "workerCount"

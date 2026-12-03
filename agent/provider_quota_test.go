@@ -24,6 +24,9 @@ func TestIsQuotaExhaustedMessage(t *testing.T) {
 		`You exceeded your current quota, please check your plan and billing details.`,
 		`billing_not_active`,
 		`credit balance is too low`,
+		// Chinese-language quota/balance-exhaustion body from a Chinese LLM gateway
+		// ("account balance insufficient, please top up"); kept in Chinese to exercise
+		// the legacy Chinese markers IsQuotaExhaustedMessage matches in external responses.
 		`账户余额不足，请充值`,
 		`{"type":"error","error":{"type":"GoUsageLimitError","message":"OpenCode Go usage limit reached (5-hour, resets in 2h 9m). To keep going now, turn on Extra Usage or upgrade to Go Plus at https://opencode.ai/console/wrk_01KZNXXXXXXXXXXXXXXXDJFJH/go."},"metadata":{"workspace":"wrk_01KZNXXXXXXXXXXXXXXXXTEDJFJH","limitName":"5 hour"}}`,
 		`{"error":{"code":"usage_limit_reached","message":"plan window exhausted"}}`,

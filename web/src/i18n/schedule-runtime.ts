@@ -1,7 +1,13 @@
 import type { TFunction } from "i18next";
 
+import { englishCatalogMatcher } from "./fixed-ui-text";
+import { scheduleMessages } from "./schedule-messages";
+
 // Recognize existing server-owned schedule messages, including stored history.
 // Unknown details and user content are preserved verbatim.
+// legacy-compat: the Chinese literals below match the legacy Chinese server messages
+// (and schedule history already stored in Chinese). The English server wording is
+// recognized through the English catalog text (see englishSchedule below).
 const messages: Record<string, string> = {
   "演示模式不会执行计划任务，请在实际部署中运行": "schedule.runtime.demoNoExecution",
   计划编号无效: "schedule.runtime.invalidId",
@@ -35,6 +41,8 @@ const taskMessages: [RegExp, string][] = [
   [/^任务 #(\d+) 状态读取失败$/, "schedule.runtime.taskStateFailed"],
   [/^任务 #(\d+) 由人工暂停，计划不能强制恢复$/, "schedule.runtime.taskManualPause"],
 ];
+const englishSchedule = englishCatalogMatcher(scheduleMessages, "schedule.runtime.");
+
 export function scheduleRuntimeText(value: string, translate: TFunction): string {
   const key = messages[value];
   if (key) return translate(key);
@@ -43,16 +51,20 @@ export function scheduleRuntimeText(value: string, translate: TFunction): string
     if (match) return translate(message, { id: match[1] });
   }
   // Scheduler summaries join several task failures with semicolons.
-  if (value.includes("; ") && value.startsWith("任务 #"))
+  // legacy-compat: "任务 #" is the legacy Chinese "Task #" prefix.
+  if (value.includes("; ") && (value.startsWith("任务 #") || value.startsWith("Task #")))
     return value
       .split("; ")
       .map((part) => scheduleRuntimeText(part, translate))
       .join("; ");
-  const taskError = /^任务 #(\d+)[:：]\s*([\s\S]*)$/.exec(value);
+  // legacy-compat: "任务 #N：" is the legacy Chinese form of "Task #N: ".
+  const taskError = /^(?:任务|Task) #(\d+)[:：]\s*([\s\S]*)$/.exec(value);
   if (taskError)
     return translate("schedule.runtime.taskError", {
       id: taskError[1],
       message: scheduleRuntimeText(taskError[2], translate),
     });
+  const english = englishSchedule(value);
+  if (english) return translate(english.key, english.values);
   return value;
 }

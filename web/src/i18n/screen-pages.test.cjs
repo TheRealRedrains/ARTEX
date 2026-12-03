@@ -132,7 +132,7 @@ test("intelligence renders real preview responses, populated records and localiz
   const file = base + "/src/components/intelligence-panel.tsx";
   const { IntelligencePanel } = load(file);
   const transport = load(base + "/src/lib/mock/handler.ts");
-  const original = "原始情报内容";
+  const original = "Original intelligence content";
   const fixture = {
     enabled: true,
     credential_agent_enabled: false,
@@ -176,15 +176,15 @@ test("intelligence renders real preview responses, populated records and localiz
   assert.match(english, /Record 1/);
   assert.match(english, /Record 3/);
   assert.ok(english.includes(original));
-  assert.doesNotMatch(english.replaceAll(original, ""), /[\p{Script=Han}]/u);
-  const error = Object.assign(new Error("情报数据响应不完整，请刷新后重试"), { code: "intelligence_response_invalid" });
+  assert.doesNotMatch(english, /[\p{Script=Han}]/u);
+  const error = Object.assign(new Error("raw server message"), { code: "intelligence_response_invalid" });
   assert.match(output(null, error), /intelligence response is incomplete/);
   await i18n.changeLanguage("zh-CN");
   assert.match(output(null, error), /情报数据响应不完整/);
   assert.notEqual(output(fixture), english);
 });
 
-test("approval suggestions translate their buttons and keep the original submitted questions", async () => {
+test("approval suggestions translate their buttons and always submit the fixed English questions", async () => {
   const hooks = load(base + "/src/hooks/use-side-questions.ts");
   const workspace = load(base + "/src/components/side-question-workspace.tsx");
   const buttons = load(base + "/src/components/ui/button.tsx");
@@ -193,10 +193,10 @@ test("approval suggestions translate their buttons and keep the original submitt
   const sent = [],
     handlers = new Map();
   const questions = [
-    "此脚本的作用是什么？",
-    "脚本会修改哪些文件或数据？",
-    "为什么这次被放行或拦截？",
-    "脚本中有哪些未确定行为？",
+    "What does this script do?",
+    "Which files or data will this script change?",
+    "Why was this execution allowed or blocked?",
+    "Which script behaviors are uncertain?",
   ];
   hooks.useSideQuestions = () => ({
     enabled: true,
@@ -234,10 +234,16 @@ test("approval suggestions translate their buttons and keep the original submitt
       handlers.get(label)();
     }
     assert.deepEqual(sent, questions);
-    for (const question of questions) assert.ok(!english.includes(question));
     await i18n.changeLanguage("zh-CN");
+    handlers.clear();
     const chinese = visible(render(ApprovalDetail, { row, busy: false, decide: noop, revision: 0 }));
-    for (const question of questions) assert.ok(chinese.includes(question), question);
+    for (const key of ["scriptPurpose", "scriptChanges", "decisionReason", "uncertainBehavior"]) {
+      const label = i18n.t(`chatUI.approval.${key}`);
+      assert.ok(chinese.includes(label), label);
+      handlers.get(label)();
+    }
+    // The submitted question text does not depend on the display language.
+    assert.deepEqual(sent, [...questions, ...questions]);
   } finally {
     [hooks.useSideQuestions, workspace.SideQuestionWorkspace, buttons.Button] = saved;
   }
@@ -252,8 +258,8 @@ test("populated findings translate actions and headers while retaining original 
     status: "confirmed",
     name: "Original title",
     vulnclass: "SQL Injection",
-    summary: "原始 AI 发现内容",
-    remark: "人工排查备注",
+    summary: "Original AI finding text",
+    remark: "Manual triage note",
     ts: "2026-11-10T12:30:00Z",
   };
   const props = {
@@ -279,11 +285,20 @@ test("populated findings translate actions and headers while retaining original 
     props[k] = noop;
   await i18n.changeLanguage("en");
   const english = visible(render(FindingsTable, props));
-  for (const word of ["Finding name", "Retest", "Investigate", "Original title", "原始 AI 发现内容", "人工排查备注"])
+  for (const word of [
+    "Finding name",
+    "Retest",
+    "Investigate",
+    "Original title",
+    "Original AI finding text",
+    "Manual triage note",
+  ])
     assert.ok(english.includes(word), word);
-  assert.doesNotMatch(english.replaceAll("原始 AI 发现内容", "").replaceAll("人工排查备注", ""), /[\p{Script=Han}]/u);
+  assert.doesNotMatch(english, /[\p{Script=Han}]/u);
   await i18n.changeLanguage("zh-CN");
-  assert.match(visible(render(FindingsTable, props)), /漏洞名称/);
+  const chinese = visible(render(FindingsTable, props));
+  assert.ok(chinese.includes(i18n.t("screen.f9d4d157ae40c7")));
+  assert.ok(chinese.includes("Original AI finding text"));
 });
 test("scope errors, source labels and Repeater defaults translate only at UI boundaries", async () => {
   await i18n.changeLanguage("en");
@@ -296,13 +311,18 @@ test("scope errors, source labels and Repeater defaults translate only at UI bou
     translateFixedUIText("请求首行应为：POST /path HTTP/1.1", ui),
     "The request line should look like: POST /path HTTP/1.1",
   );
-  assert.equal(translateFixedUIText("Custom upstream response 原文", ui), "Custom upstream response 原文");
+  assert.equal(translateFixedUIText("Custom upstream response text", ui), "Custom upstream response text");
+  assert.equal(translateFixedUIText("Use at most 1024 characters", ui), "Use at most 1024 characters");
+  // legacy-compat: persisted Repeater state may name the default group "默认".
   assert.equal(repeaterGroupLabel({ id: "default", name: "默认" }, ui), "Default");
-  assert.equal(repeaterGroupLabel({ id: "custom", name: "默认" }, ui), "默认");
-  assert.equal(repeaterGroupLabel({ id: "default", name: "我的分组" }, ui), "我的分组");
+  assert.equal(repeaterGroupLabel({ id: "default", name: "Default" }, ui), "Default");
+  assert.equal(repeaterGroupLabel({ id: "custom", name: "My default" }, ui), "My default");
+  assert.equal(repeaterGroupLabel({ id: "default", name: "My group" }, ui), "My group");
+  // legacy-compat: built-in Agents stored with Chinese names still display translated names.
   assert.equal(agentDisplayName({ key: "goals", name: "目标拆解" }, ui), "Goal decomposition");
-  assert.equal(agentDisplayName({ key: "custom", name: "目标拆解" }, ui), "目标拆解");
-  assert.equal(agentDisplayName({ key: "goals", name: "自定义名称" }, ui), "自定义名称");
+  assert.equal(agentDisplayName({ key: "goals", name: "Goal decomposition" }, ui), "Goal decomposition");
+  assert.equal(agentDisplayName({ key: "custom", name: "Goal decomposition" }, ui), "Goal decomposition");
+  assert.equal(agentDisplayName({ key: "goals", name: "Custom name" }, ui), "Custom name");
   const { taskAssetSourceLabel, taskAssetTypeLabel } = load(base + "/src/lib/task-assets.ts");
   assert.equal(taskAssetSourceLabel("manual", ui), "Added manually");
   assert.equal(taskAssetTypeLabel("root_domain", ui), "Root domain");
@@ -363,7 +383,7 @@ test("Repeater renders persisted drafts with translated default group and preser
   assert.match(english, /Repeater/);
   assert.match(english, /Default/);
   assert.match(english, /Send/);
-  assert.equal(workspace.groups[0].name, "默认");
+  assert.equal(workspace.groups[0].name, "Default");
   assert.equal(useRepeaterStore.getState().workspace.tabs[0].rawRequest, "GET / HTTP/1.1\nHost: example.test\n\n");
   useRepeaterStore.setState({ workspace: null });
 });

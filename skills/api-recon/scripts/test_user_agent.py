@@ -85,6 +85,8 @@ class UserAgentTests(unittest.TestCase):
     def test_fetch_and_redirect(self):
         for name in ("harvest_static", "spider_mpa"):
             module = load_script(name)
+            # "客户端" is an intentional non-ASCII sample (chars outside ASCII 32-126 are
+            # rejected and fall back to a random UA); keep it non-ASCII so the test stays meaningful.
             for value, expected in (("", "random"), (" Captured-UA/1.0 ", "Captured-UA/1.0"),
                                     ("ok\r\nX-Injected: yes", "random"), ("客户端", "random")):
                 with self.subTest(script=name, value=value), capture_server() as (base, seen):

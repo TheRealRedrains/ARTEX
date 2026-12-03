@@ -1,25 +1,25 @@
-# Jev / System One 接入核验
+# Jev / System One integration review
 
-核验日期：2026-11-03。协议依据：TypeSafe 官方 `https://api.typesafe.ai/openapi.json`（OpenAPI 3.1.0，API schema 0.2.0）。
+Review date: 2026-11-03. Protocol basis: TypeSafe's official `https://api.typesafe.ai/openapi.json` (OpenAPI 3.1.0, API schema 0.2.0).
 
-## 请求与配置
+## Requests and configuration
 
-- 使用 Bearer API Key，通过 `POST /v1/systemone` 提交 `model`、`state` 和命名的 `questions`。拦截裁决使用 `choice` 问题及 `allow / ask / deny` criteria。
-- `GET /v1/models` 返回 `models[].name`，不是 OpenAI 的 `data[].id`。模型管理页可加载账号可用模型，默认别名为 `jev-latest`。
-- Base URL 可填服务根地址、`/v1` 或完整 `/v1/systemone` 地址；只接受 HTTP(S)，不接受查询参数和片段。
-- 使用配置中的独立代理；空代理直连，不继承进程代理环境。Jev 配置仅可用于拦截裁判，不可设为聊天或任务模型。
+- Uses a Bearer API key, submitting `model`, `state` and named `questions` via `POST /v1/systemone`. The interception verdict uses a `choice` question with `allow / ask / deny` criteria.
+- `GET /v1/models` returns `models[].name`, not OpenAI's `data[].id`. The model-management page can load the account's available models, with the default alias `jev-latest`.
+- The base URL can be the service root, `/v1`, or the full `/v1/systemone` address; only HTTP(S) is accepted, and query parameters and fragments are not.
+- Uses the dedicated proxy from the configuration; an empty proxy is a direct connection and does not inherit the process proxy environment. A Jev configuration can only be used for the interception judge, and cannot be set as the chat or task model.
 
-## 裁决与失败处理
+## Verdicts and failure handling
 
-- 校验 `answers.decision` 的类型、裁决值、必填置信度和三个概率字段。置信度及概率必须是 0–1 的有限数字；无效响应进入现有重试/失败策略，不作为有效放行结果。
-- 低于配置阈值的结果转人工审批；证据不完整或截断时，Jev 的 `allow` 转为 `ask`。
-- HTTP 错误、格式错误及取消/超时作为调用失败；生产调用遵守裁判单次超时和重试配置。连接测试及模型列表查询限时 30 秒。
-- 记账使用官方 `usage.input_tokens / output_tokens`；审查记录保留输入和配置摘要。
+- Validates the type of `answers.decision`, the verdict value, the required confidence, and the three probability fields. The confidence and probabilities must be finite numbers in 0–1; an invalid response enters the existing retry/failure policy and does not count as a valid allow result.
+- A result below the configured threshold is escalated to manual approval; when the evidence is incomplete or truncated, a Jev `allow` is converted to `ask`.
+- HTTP errors, malformed formats, and cancellations/timeouts are treated as call failures; production calls obey the judge's single-call timeout and retry configuration. The connection test and the model-list query have a 30-second limit.
+- Accounting uses the official `usage.input_tokens / output_tokens`; the review record keeps the input and a configuration summary.
 
-## 验证范围
+## Scope of validation
 
-自动测试覆盖模型列表原生协议、代理、URL 规范化、正常裁决、异常响应、低置信度、证据截断、使用量和管理接口接线；前端类型检查、静态导出和现有前端 API 回归测试亦纳入发布验证。
+The automated tests cover the model list's native protocol, the proxy, URL normalization, a normal verdict, an abnormal response, low confidence, evidence truncation, usage, and the management-interface wiring; the frontend type check, the static export, and the existing frontend API regression tests are also included in release validation.
 
-**未使用真实 Jev API Key 调用生产服务。** 虚拟机没有保存 Jev profile，当前启用的裁判为其他模型。协议与模拟服务测试不能证明实际账号权限、余额、服务可达性或模型判定准确率；上线使用前仍应保存 Jev 配置并执行连接测试和业务样本验收。
+**No real Jev API key was used to call the production service.** The VM has no saved Jev profile, and the currently enabled judge is another model. The protocol and mock-service tests cannot prove the actual account's permissions, balance, service reachability, or the accuracy of the model's judgments; before going live, you should still save the Jev configuration and run the connection test and a business-sample acceptance.
 
-本次新版本包含 Jev 功能及上述修复。历史 `v0.3.25` 不含 Jev 接入；将虚拟机恢复到该版本不会部署 Jev 功能。
+This new version includes the Jev feature and the fixes above. The historical `v0.3.25` does not include the Jev integration; restoring the VM to that version does not deploy the Jev feature.

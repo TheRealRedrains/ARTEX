@@ -203,7 +203,7 @@ function SkillsOverview({
         <p className="text-muted-foreground text-sm">{ui("screen.d7c468851a8915")}</p>
       </div>
 
-      {/* 指标卡 */}
+      {/* Metric cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
           <div key={s.label} className="rounded-lg border p-3">
@@ -214,7 +214,7 @@ function SkillsOverview({
         ))}
       </div>
 
-      {/* 调用排行 */}
+      {/* Call ranking */}
       <div className="space-y-2">
         <Label className="text-xs text-muted-foreground">{ui("screen.f6065099ba98a4")}</Label>
         {agg.ranked.length === 0 ? (
@@ -249,7 +249,7 @@ function SkillsOverview({
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
-        {/* 最近调用 */}
+        {/* Recent calls */}
         <div className="space-y-2">
           <Label className="text-xs text-muted-foreground">{ui("screen.90c70831c051f0")}</Label>
           {agg.recent.length === 0 ? (
@@ -275,7 +275,7 @@ function SkillsOverview({
           )}
         </div>
 
-        {/* 未使用（可清理 / 需曝光） */}
+        {/* Unused (can be cleaned up / needs exposure) */}
         <div className="space-y-2">
           <Label className="text-xs text-muted-foreground">
             {ui("screen.45049ff841de2e")}
@@ -353,8 +353,8 @@ export default function SkillsPage() {
   const [pendingDelete, setPendingDelete] = React.useState<PendingDelete>(null);
   const [deleting, setDeleting] = React.useState(false);
 
-  // 调用统计：列表页的次数/最近调用随 api.skills() 一起回来；选中某个 skill 时再拉它的
-  // 最近调用明细。missing = 被点名但不存在的 skill（想用但没有）。
+  // Call stats: counts/recent calls for the list come back with api.skills(); when a skill is selected its
+  // recent call details are fetched. missing = skills that were requested by name but do not exist (wanted but missing).
   const [usageCalls, setUsageCalls] = React.useState<SkillCall[]>([]);
   const [usageLoading, setUsageLoading] = React.useState(false);
   const [missing, setMissing] = React.useState<MissingSkill[]>([]);
@@ -400,8 +400,9 @@ export default function SkillsPage() {
       load();
     } catch (e) {
       const msg = (e as Error).message;
-      // offer overwrite when the skill already exists
-      if (!overwrite && msg.includes("已存在")) {
+      // offer overwrite when the skill already exists (409 from the backend).
+      // legacy-compat: "已存在" matches the error text of older (Chinese) backends.
+      if (!overwrite && /already exists|已存在/i.test(msg)) {
         if (window.confirm(ui("screen.436a4f11e30505", { v0: msg }))) {
           await uploadZip(file, true);
           return;
@@ -597,7 +598,7 @@ export default function SkillsPage() {
     setDetailMcps(next);
     try {
       await api.updateSkillMeta(skillName, { mcps: next });
-      toast.success(`${mcpOn ? ui("screen.748cd875b23a81") : ui("screen.4dbadd1cd027af")}「${mcpName}」`);
+      toast.success(`${mcpOn ? ui("screen.748cd875b23a81") : ui("screen.4dbadd1cd027af")} "${mcpName}"`);
       load();
     } catch (e) {
       // roll back on error
@@ -817,7 +818,7 @@ export default function SkillsPage() {
           <h1 className="text-sm font-semibold leading-tight">Skill</h1>
           <p className="text-muted-foreground text-xs">{ui("screen.123b6f895deb73")}</p>
         </div>
-        {/* 缺口清单：agent 点名调用、但库里没有的 skill —— 直接是该补什么的依据。 */}
+        {/* Gap list: skills that agents called by name but are not in the library — a direct guide to what to add. */}
         {missing.length > 0 && (
           <Popover>
             <PopoverTrigger asChild>
@@ -846,7 +847,7 @@ export default function SkillsPage() {
         )}
       </div>
       <div className="flex flex-1 overflow-hidden">
-        {/* ── 左侧文件树 ── */}
+        {/* ── Left: file tree ── */}
         <div className="flex w-64 shrink-0 flex-col border-r">
           <div className="flex flex-col gap-2 border-b p-2">
             <Button size="sm" variant="outline" className="w-full" onClick={() => setNewOpen(true)}>
@@ -883,7 +884,7 @@ export default function SkillsPage() {
                 const isSkillSelected = selected?.skill === s.name && selected.path === null;
                 return (
                   <div key={s.name}>
-                    {/* skill 根节点 */}
+                    {/* skill root node */}
                     <div
                       className={cn(
                         "group relative flex cursor-pointer select-none items-center gap-1 rounded px-2 py-1 text-sm",
@@ -958,7 +959,7 @@ export default function SkillsPage() {
                       </span>
                     </div>
 
-                    {/* 展开：递归文件树 */}
+                    {/* Expanded: recursive file tree */}
                     {isOpen && (
                       <>
                         {renderTree(tree, s.name, 0)}
@@ -976,7 +977,7 @@ export default function SkillsPage() {
           </ScrollArea>
         </div>
 
-        {/* ── 右侧面板 ── */}
+        {/* ── Right panel ── */}
         <div className="flex flex-1 flex-col overflow-auto p-4">
           {!selected && (
             <SkillsOverview
@@ -1007,11 +1008,11 @@ export default function SkillsPage() {
                 </div>
               </div>
 
-              {/* 左右分栏：配置（MCP/可见性）在左为主，调用统计在右为辅。
-                  lg 以下放不下时用 flex-row-reverse 回落到单列——统计因 DOM 顺序在前，
-                  窄屏时自然落到配置上方（与改版前的上下顺序一致）。 */}
+              {/* Two columns: configuration (MCP/visibility) on the left as the main part, call stats on the right as secondary.
+                  Below lg, flex-row-reverse falls back to a single column — stats come first in the DOM,
+                  so on narrow screens they naturally sit above the configuration (same top-down order as before the redesign). */}
               <div className="flex flex-col gap-6 lg:flex-row-reverse lg:items-start">
-                {/* ── 右侧：调用统计 ── */}
+                {/* ── Right: call stats ── */}
                 <div className="space-y-2 lg:w-80 lg:shrink-0">
                   <Label className="text-xs text-muted-foreground">{ui("screen.7a3cec4ca715de")}</Label>
                   <div className="grid grid-cols-3 gap-2">
@@ -1074,7 +1075,7 @@ export default function SkillsPage() {
                   )}
                 </div>
 
-                {/* ── 左侧：关联 MCP + 可见性 ── */}
+                {/* ── Left: linked MCP + visibility ── */}
                 <div className="space-y-5 lg:min-w-0 lg:flex-1">
                   <div className="space-y-2">
                     <Label className="text-xs text-muted-foreground">
@@ -1147,7 +1148,7 @@ export default function SkillsPage() {
         </div>
       </div>
 
-      {/* ── 删除二次确认 ── */}
+      {/* ── Delete confirmation ── */}
       <AlertDialog
         open={!!pendingDelete}
         onOpenChange={(o) => {
@@ -1184,7 +1185,7 @@ export default function SkillsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* ── 新建 Skill 对话框 ── */}
+      {/* ── New Skill dialog ── */}
       <Sheet open={newOpen} onOpenChange={setNewOpen}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 data-[side=right]:sm:max-w-xl">
           <SheetHeader className="px-4 pt-4">
@@ -1211,7 +1212,7 @@ export default function SkillsPage() {
               </TabsTrigger>
             </TabsList>
 
-            {/* 基本信息 */}
+            {/* Basic information */}
             <TabsContent
               value="basic"
               className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4 pt-4 data-[state=inactive]:hidden"
@@ -1269,14 +1270,16 @@ export default function SkillsPage() {
                 <Textarea
                   id="sk-inst"
                   className="min-h-40 flex-1 resize-none font-mono text-sm leading-relaxed"
-                  placeholder={"## 执行方法\n\n1. 先探测错误\n2. 区分盲注类型\n\n脚本放 scripts/ 目录。"}
+                  placeholder={
+                    "## Procedure\n\n1. Probe for errors first\n2. Identify the blind injection type\n\nPut scripts in the scripts/ directory."
+                  }
                   value={newInst}
                   onChange={(e) => setNewInst(e.target.value)}
                 />
               </div>
             </TabsContent>
 
-            {/* 关联 MCP */}
+            {/* Linked MCP */}
             <TabsContent value="mcp" className="overflow-y-auto px-4 pb-4 pt-4 data-[state=inactive]:hidden">
               <p className="mb-3 text-xs text-muted-foreground">{ui("screen.09dfded07c3ca4")}</p>
               {mcpOptions.length === 0 ? (
@@ -1298,7 +1301,7 @@ export default function SkillsPage() {
               )}
             </TabsContent>
 
-            {/* 可见性 */}
+            {/* Visibility */}
             <TabsContent value="visibility" className="overflow-y-auto px-4 pb-4 pt-4 data-[state=inactive]:hidden">
               <p className="mb-3 text-xs text-muted-foreground">{ui("screen.5c626149b405dc")}</p>
               {agents.length === 0 ? (

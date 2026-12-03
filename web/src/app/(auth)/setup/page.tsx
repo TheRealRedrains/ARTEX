@@ -21,8 +21,8 @@ export default function SetupPage() {
   const [error, setError] = useState<unknown>("");
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
-  // 查不到初始化状态时不能默认当成"未初始化"——那样会把初始化表单摆给一个
-  // 其实已经设过密码的实例，用户照着填就会覆盖掉原密码。此时关闭入口。
+  // When the setup status cannot be read we must not assume "not initialized" — that would show the setup form to an
+  // instance that already has a password, and following it would overwrite the original password. Close the entry instead.
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {

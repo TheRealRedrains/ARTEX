@@ -22,7 +22,7 @@ import { localizedError } from "@/i18n/errors";
 import { useLiveTranslation } from "@/i18n/use-live-translation";
 import { api, type BackupStatus } from "@/lib/api";
 
-/** 恢复要先完成数据库整体替换和文件换装，再走一次正常启动；数据量大时比升级慢得多。 */
+/** A restore must first replace the whole database and swap files, then go through a normal start; with lots of data it is much slower than an upgrade. */
 const RESTORE_TIMEOUT_MS = 15 * 60_000;
 
 export function BackupCard() {
@@ -49,7 +49,7 @@ export function BackupCard() {
     }
   };
 
-  // 重启期间接口连不上是预期的；以"返回本次上传对应的 restore_id 结果"为准判断新进程已就绪。
+  // The API being unreachable during the restart is expected; "returns the result for this upload's restore_id" is the signal that the new process is ready.
   const waitForRestore = React.useCallback(
     async (restoreId: string) => {
       setRestarting(true);
@@ -65,7 +65,7 @@ export function BackupCard() {
             return;
           }
         } catch {
-          // 继续轮询。
+          // keep polling.
         }
       }
       setRestarting(false);

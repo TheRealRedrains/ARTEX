@@ -1,43 +1,45 @@
-# 界面国际化逐页检查
+# UI internationalization: page-by-page check
 
-更新：2026-11-10。范围：固定界面文字、标签、辅助说明、校验和日期显示。AI 提示词/输出、报告正文、用户数据、命令与请求响应保留原文。
+Updated: 2026-11-10. Scope: fixed UI text, labels, help text, validation and date display. AI prompts/output, report bodies, user data, commands and request/response content stay verbatim.
 
-**浏览器实际点击：全部待验收。** 当前工具禁止本地浏览器使用；指定内置浏览器同样返回禁用。以下“通过”仅指真实 React 组件在 Node 中的自动渲染，不代表浏览器布局、点击或数据加载后已验证。
+**Real browser clicks: all pending.** The current tooling forbids local browser use; the designated built-in browser is disabled as well. "Pass" below only means the real React components rendered automatically in Node; it does not mean browser layout, clicks or post-load data were verified.
 
-| 页面 | 固定 UI 代码迁移 | 英文初始渲染及中英切换 | 实际点击 |
+English is the default language; the table's "language switching" column covers switching to Chinese and back.
+
+| Page | Fixed UI code migrated | Initial English render and zh/en switching | Real clicks |
 | --- | --- | --- | --- |
-| 仪表盘 `/dashboard` | 已接入 | 通过 | 待验收 |
-| 对话 `/chat` | 已接入 | 通过 | 待验收 |
-| 任务 `/function/tasks` | 已接入 | 通过 | 待验收 |
-| 任务详情 `/function/tasks/detail` | 已接入 | 初始加载态通过；11 个子标签独立渲染通过；含情报空列表和带数据列表 | 待验收 |
-| 计划任务 `/function/schedules` | 已接入 | 通过 | 待验收 |
-| 发现 `/function/findings` | 已接入 | 通过；含带数据的表格单独检查 | 待验收 |
-| 发现详情 `/function/findings/detail` | 已接入 | 初始加载态通过 | 待验收 |
-| 归并详情 `/function/findings/case` | 已接入 | 初始加载态通过 | 待验收 |
-| 流量 `/function/traffic` | 已接入 | 通过 | 待验收 |
-| 请求重发 `/function/repeater` | 已接入 | 初始加载态、保存草稿及导航单独渲染通过 | 待验收 |
-| 工具执行 `/function/commands` | 已接入 | 通过 | 待验收 |
-| LLM 录制 `/function/llm-records` | 已接入 | 通过 | 待验收 |
-| 资产 `/function/assets` | 已接入 | 通过 | 待验收 |
-| 资产同步 `/function/sync` | 已接入 | 通过 | 待验收 |
-| 工作空间 `/function/workspace` | 已接入 | 通过 | 待验收 |
-| LLM `/system/llm` | 已接入 | 通过 | 待验收 |
-| Agent `/system/agents` | 已接入 | 通过 | 待验收 |
-| Agent 详情 `/system/agents/detail` | 已接入 | 通过 | 待验收 |
-| MCP `/system/mcp` | 已接入 | 通过 | 待验收 |
-| Skill `/system/skills` | 已接入 | 通过 | 待验收 |
-| 工具 `/system/tools` | 已接入 | 通过 | 待验收 |
-| 命令拦截 `/system/intercept` | 已接入 | 通过 | 待验收 |
-| 审批记录 `/system/intercept/approvals` | 已接入 | 通过；含旁路快捷问题中英文及原始问题提交检查 | 待验收 |
-| 资产拦截 `/system/intercept/assets` | 已接入 | 通过 | 待验收 |
-| 日志 `/system/logs` | 已接入 | 通过 | 待验收 |
-| 通知 `/system/notify` | 已接入 | 通过 | 待验收 |
-| 设置 `/system/settings` | 已接入 | 通过 | 待验收 |
+| Dashboard `/dashboard` | Done | Pass | Pending |
+| Chat `/chat` | Done | Pass | Pending |
+| Tasks `/function/tasks` | Done | Pass | Pending |
+| Task detail `/function/tasks/detail` | Done | Initial loading state passes; all 11 sub-tabs render independently; includes empty and populated intelligence lists | Pending |
+| Schedules `/function/schedules` | Done | Pass | Pending |
+| Findings `/function/findings` | Done | Pass; the populated table is checked separately | Pending |
+| Finding detail `/function/findings/detail` | Done | Initial loading state passes | Pending |
+| Case detail `/function/findings/case` | Done | Initial loading state passes | Pending |
+| Traffic `/function/traffic` | Done | Pass | Pending |
+| Repeater `/function/repeater` | Done | Initial loading state, saved drafts and navigator render separately and pass | Pending |
+| Tool executions `/function/commands` | Done | Pass | Pending |
+| LLM recordings `/function/llm-records` | Done | Pass | Pending |
+| Assets `/function/assets` | Done | Pass | Pending |
+| Asset sync `/function/sync` | Done | Pass | Pending |
+| Workspace `/function/workspace` | Done | Pass | Pending |
+| LLM `/system/llm` | Done | Pass | Pending |
+| Agents `/system/agents` | Done | Pass | Pending |
+| Agent detail `/system/agents/detail` | Done | Pass | Pending |
+| MCP `/system/mcp` | Done | Pass | Pending |
+| Skills `/system/skills` | Done | Pass | Pending |
+| Tools `/system/tools` | Done | Pass | Pending |
+| Command interception `/system/intercept` | Done | Pass | Pending |
+| Approval records `/system/intercept/approvals` | Done | Pass; includes bilingual side-question shortcuts and a check of the submitted question text | Pending |
+| Asset interception `/system/intercept/assets` | Done | Pass | Pending |
+| Logs `/system/logs` | Done | Pass | Pending |
+| Notifications `/system/notify` | Done | Pass | Pending |
+| Settings `/system/settings` | Done | Pass | Pending |
 
-任务详情子标签：会话、总览、探索图、播报、发现、复测、测试资产、资产覆盖图、拦截审批、报告、情报。情报复用共享 IntelligencePanel；已补充演示接口真实响应、注入加载后状态的列表渲染及异常响应提示检查。这些检查不代表浏览器实际点击。
+Task detail sub-tabs: Sessions, Overview, Exploration graph, Broadcast, Findings, Retests, Test assets, Asset coverage graph, Interception approvals, Report, Intelligence. Intelligence reuses the shared IntelligencePanel; checks were added for real demo-transport responses, list rendering with injected post-load state, and error-response messages. These checks do not represent real browser clicks.
 
-资产覆盖图另有生命周期回归检查：使用真实组件的 effect/回调和模拟 G6 事件，覆盖视口初始化事件早于首次渲染、动态加载时离开、首次渲染前离开，以及居中/复位过程中离开。只在当前实例完成首次渲染后读取视口；退出时先解绑事件并清空引用。这些检查不包含真实画布的视觉或交互验收。
+The asset coverage graph also has lifecycle regression checks: using the real component's effects/callbacks and simulated G6 events, they cover the viewport init event firing before the first render, leaving during dynamic loading, leaving before the first render, and leaving during centering/reset. The viewport is only read after the current instance has rendered once; on exit, events are unbound first and references cleared. These checks do not include visual or interaction acceptance of the real canvas.
 
-自动渲染检查发现并修复的遗漏：发现主页面、任务内发现、任务内复测的严重度选项仍从中文常量显示；日期辅助函数固定中文；探索图边文字在切换后缓存；Repeater 默认分组保留中文；内置 Agent 默认名称中文。原始数据不因此改写。
+Gaps found and fixed by the automated render checks: severity options on the main Findings page, the in-task Findings tab and the in-task Retests tab were still displayed from Chinese constants; date helpers were hardcoded to Chinese; exploration graph edge labels were cached across switches; the Repeater default group kept its Chinese name; built-in Agent default names were Chinese. The underlying data was not rewritten.
 
-剩余验收：逐个导航、筛选、打开详情、展开行、各新增/编辑/导出/删除确认弹窗，刷新后的语言记忆、窄屏及长英文；需要浏览器操作可用。后端业务错误/系统事件、CSV/Markdown 导出固定列名和默认推送正文另需补齐。日志正文保持原始记录，当前只翻译日志界面控件。
+Remaining acceptance: navigating every page, filtering, opening details, expanding rows, every create/edit/export/delete confirmation dialog, language persistence after reload, narrow screens and long English text; this needs browser automation. Backend business errors/system events, fixed column names in CSV/Markdown exports and default notification bodies still need coverage. Log bodies stay as originally recorded; only the log page controls are translated.
