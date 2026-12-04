@@ -1783,6 +1783,8 @@ export interface UpdateCheck {
   /** Outcome of the self-update bootstrap at this startup (swap failed / rolled back, etc.); empty when nothing happened. */
   boot_notice?: string;
   rolled_back?: boolean;
+  /** True when the update repository has no published release yet (not an error). */
+  no_release?: boolean;
   /** Reason when querying GitHub failed; none of the fields below are present in that case. */
   error?: string;
   latest?: string;

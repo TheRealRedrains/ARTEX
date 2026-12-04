@@ -2,6 +2,7 @@ package selfupdate
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -54,6 +55,9 @@ func TestFetchLatestMissingRelease(t *testing.T) {
 	_, err := FetchLatest(context.Background(), client)
 	if err == nil || !strings.Contains(err.Error(), "TheRealRedrains/ARTEX") || !strings.Contains(err.Error(), "is not accessible or has no stable release") {
 		t.Fatalf("unexpected missing-release error: %v", err)
+	}
+	if !errors.Is(err, ErrNoRelease) {
+		t.Fatalf("missing release should wrap ErrNoRelease: %v", err)
 	}
 }
 

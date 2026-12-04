@@ -235,6 +235,12 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	defer client.CloseIdleConnections()
 	rel, err := relCache.get(r.Context(), client, force, network)
+	if errors.Is(err, selfupdate.ErrNoRelease) {
+		// No release published for this repository yet: report it as a state, not a connection error.
+		out["no_release"] = true
+		writeJSON(w, 200, out)
+		return
+	}
 	if err != nil {
 		out["error"] = err.Error()
 		writeJSON(w, 200, out)
