@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ARTEX update script: ① Docker update (pull new image and rebuild)  ② local build update (rebuild the binary)
+# ARTEX update script: ① Docker update (rebuild the image from source)  ② local build update (rebuild the binary)
 # Corresponds to install.sh: install handles the first-time setup, update handles upgrading to a new version.
 # The DB migration does not need to be run manually -- artex idempotently re-runs schema.sql (including ADD COLUMN/CREATE
 # INDEX IF NOT EXISTS) on each startup, so "restart is migrate". The data (pgdata volume, ./data, ./skills) is unaffected.
@@ -27,23 +27,11 @@ update_docker(){
     || die "docker / docker compose not detected, deploy first with ./install.sh"
   [ -f .env ] || die ".env not found, run ./install.sh first to complete the initial deployment"
 
-  # Optional: upgrade to a specific version tag (if empty, keep ARTEX_TAG from .env, defaulting to latest)
-  local tag; tag="$(ask 'Target image tag (Enter to keep .env / latest)' '')"
-  if [ -n "$tag" ]; then
-    if grep -q '^ARTEX_TAG=' .env; then
-      sed -i.bak "s|^ARTEX_TAG=.*|ARTEX_TAG=${tag}|" .env && rm -f .env.bak
-    else
-      printf '\nARTEX_TAG=%s\n' "$tag" >> .env
-    fi
-    ok "Set ARTEX_TAG to ${tag}"
-  fi
-
-  # Only touch artex: postgres is a fixed 16-alpine and does not need to be upgraded along with it (pulling it is
-  # pure bandwidth waste, and a major version change carries compatibility risk). artex declares depends_on postgres,
-  # so a named-service up auto-starts pg if it is not running, and leaves a running one as-is without rebuilding.
-  info "Pulling the new image (artex only)…"
-  docker compose pull artex
-  info "Rebuilding and starting (artex auto-migrates the schema on restart)…"
+  # The artex image is built from this repository's source (Dockerfile.source), so updating
+  # means rebuilding it from the code that sync_repo just pulled. postgres is left as-is.
+  info "Rebuilding the artex image from source…"
+  docker compose build artex
+  info "Restarting (artex auto-migrates the schema on restart)…"
   docker compose up -d artex
   ok "Update done → http://localhost:8787"
   info "View logs: docker compose logs -f artex"
@@ -72,7 +60,7 @@ update_local(){
 
 echo "=============================="
 echo "  ARTEX update"
-echo "  1) Docker update (pull new image and rebuild)"
+echo "  1) Docker update (rebuild the image from source)"
 echo "  2) Local update (go recompile)"
 echo "=============================="
 case "$(ask 'Choose' 1)" in

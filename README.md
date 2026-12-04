@@ -108,7 +108,7 @@ The release flow calls the deploy job directly here because a release created wi
 ### Option 1: one-click install script (recommended)
 
 ```bash
-git clone https://github.com/RuoJi6/ARTEX.git
+git clone https://github.com/TheRealRedrains/ARTEX.git
 cd ARTEX
 ./install.sh
 ```
@@ -123,16 +123,16 @@ Once installed, open **http://localhost:8787** (first visit goes to `/setup` to 
 ### Option 2: Docker Compose (manual)
 
 ```bash
-git clone https://github.com/RuoJi6/ARTEX.git
+git clone https://github.com/TheRealRedrains/ARTEX.git
 cd ARTEX
 cp .env.example .env          # fill in POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY
-docker compose up -d          # pull the ruoji6/artex image + postgres
+docker compose up -d --build  # build ARTEX from this repo's source + start postgres
 # → http://localhost:8787
 ```
 
 The image already includes common tools (ripgrep/curl/vim/npm/nmap …); `./skills` and `./data` are persisted via bind mounts.
 
-In `.env`, `ARTEX_IMAGE=ruoji6/artex` by default, and `ARTEX_TAG=latest` uses the latest image; it can also be pinned to `v0.3.17` (full image reference `ruoji6/artex:v0.3.17`). The image supports `linux/amd64` and `linux/arm64`, and Docker automatically selects the architecture matching the host, so ARM64 Kali needs no manual build. On first deployment, change `POSTGRES_PASSWORD`; running the service needs no Docker Hub publish token.
+The `artex` image is built locally from this repository's source by `Dockerfile.source`, so it always matches your code (the first build takes several minutes). After pulling new code, run `docker compose up -d --build` to rebuild. `TZ` in `.env` sets the container timezone (default `America/Chicago`). On first deployment, change `POSTGRES_PASSWORD`.
 
 #### Memory and process protection
 
@@ -148,7 +148,7 @@ A legacy SSE service usually establishes the event stream via `GET /sse` and the
 
 ### Option 3: download the pre-built binary (Releases)
 
-Download the zip for your platform from this repository's [Releases](https://github.com/RuoJi6/ARTEX/releases); unzipping gives you `artex` + `start.sh` (`start.bat` on Windows) + `skills/` + `config.example.json`. For Linux ARM64 (including ARM64 Kali) choose `linux-arm64`, and for x86_64 choose `linux-amd64`:
+Download the zip for your platform from this repository's [Releases](https://github.com/TheRealRedrains/ARTEX/releases); unzipping gives you `artex` + `start.sh` (`start.bat` on Windows) + `skills/` + `config.example.json`. For Linux ARM64 (including ARM64 Kali) choose `linux-arm64`, and for x86_64 choose `linux-amd64`:
 
 ```bash
 cp config.example.json config.json   # fill in the database connection
@@ -210,7 +210,7 @@ In **System configuration → System & account**, under the **Backup & migration
 
 On the **System configuration** page (sidebar "System configuration" → `/system/settings`), in the **Version & update** card, you can check for and install a new version directly, without logging into the server.
 
-Programs built from this repository check for updates fixedly from the latest official GitHub Release of `RuoJi6/ARTEX`, skipping drafts and pre-releases. Older official programs still point to the original author's repository, so the first switch must be a manual install of a program built from this repository; after that, releasing a higher three-segment version lets you upgrade from the page. Merely pushing main or a Git tag without publishing a Release does not produce an online-installable new version.
+Programs built from this repository check for updates fixedly from the latest official GitHub Release of `TheRealRedrains/ARTEX`, skipping drafts and pre-releases. Older official programs still point to the original author's repository, so the first switch must be a manual install of a program built from this repository; after that, releasing a higher three-segment version lets you upgrade from the page. Merely pushing main or a Git tag without publishing a Release does not produce an online-installable new version.
 
 After clicking "Update": it downloads the release package for the current platform → compares it against the Release's `SHA256SUMS` → smoke-tests the new binary with `-h` → stages it as `artex.new` → the program exits, and `start.sh` / `start.bat` relaunches it and completes the swap. The page automatically waits for the new version to come online and then refreshes.
 
@@ -256,7 +256,7 @@ curl --fail http://127.0.0.1:8787/api/health
 docker compose logs --tail=50 artex
 ```
 
-Keep using the original deployment directory and Compose project name, so that `./data`, `./skills` and the PostgreSQL data volume still point to the original data. After migration, the program checks for online updates from `RuoJi6/ARTEX`; afterwards you can update the program from the page or update the whole image with the commands above.
+Keep using the original deployment directory and Compose project name, so that `./data`, `./skills` and the PostgreSQL data volume still point to the original data. After migration, the program checks for online updates from `TheRealRedrains/ARTEX`; afterwards you can update the program from the page or update the whole image with the commands above.
 
 When migrating an existing Docker deployment for the first time, unpack the verified new ARM64 ZIP on the host, back up the original program, and then replace only `/app/artex` inside the existing container. For example, if the existing container is named `artex-artex-1`:
 
@@ -298,7 +298,7 @@ docker image prune -f          # clean up old images (optional)
 
 ### Option 4: pre-built binary (Releases)
 
-Download the new version's zip from [Releases](https://github.com/RuoJi6/ARTEX/releases), stop the old process, overwrite `artex` and `skills/` (keeping your `config.json` and `data/`), and restart:
+Download the new version's zip from [Releases](https://github.com/TheRealRedrains/ARTEX/releases), stop the old process, overwrite `artex` and `skills/` (keeping your `config.json` and `data/`), and restart:
 
 ```bash
 cp -r <unzip-dir>/skills ./ && cp <unzip-dir>/artex ./

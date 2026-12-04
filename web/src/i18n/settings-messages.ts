@@ -679,7 +679,7 @@ export const settingsMessages = {
   ],
   "settings.dockerUpdateWarningEnd": [
     "若新版本依赖新工具，请改用 docker compose pull。",
-    "Use docker compose pull if the new version requires new tools.",
+    "Use docker compose up -d --build if the new version requires new tools.",
   ],
   "settings.preparing": ["准备中…", "Preparing…"],
   "settings.updateStartFailedPrefix": ["启动更新失败：", "Could not start update: "],

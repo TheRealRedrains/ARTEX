@@ -46,9 +46,9 @@ install_docker(){
   else
     info "Reusing the existing .env"
   fi
-  info "Pulling the image and starting…"
-  docker compose pull
-  docker compose up -d
+  info "Building ARTEX from this repository's source and starting (the first build takes several minutes)…"
+  docker compose pull postgres
+  docker compose up -d --build
   ok "Started → http://localhost:8787"
   info "View logs: docker compose logs -f artex"
 }
