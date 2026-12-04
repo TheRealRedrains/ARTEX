@@ -3,6 +3,7 @@ package selfupdate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -16,6 +17,11 @@ import (
 // Repo is the release source. It is hard-coded rather than configurable: a configurable update source would give anyone who can change the config a
 // remote code execution channel, which is an opening a penetration testing platform cannot afford.
 const Repo = "TheRealRedrains/ARTEX"
+
+// ErrNoRelease means GitHub answered 404: the repository has no published stable release
+// (or is private). For a fork that ships by rebuilding from source this is a normal state,
+// not a network failure.
+var ErrNoRelease = errors.New("no published release")
 
 // latestURL is GitHub's "latest stable release" endpoint. It automatically skips prereleases and drafts.
 const latestURL = "https://api.github.com/repos/" + Repo + "/releases/latest"
@@ -140,7 +146,7 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 		// The unauthenticated GitHub API allows 60 requests per IP per hour, easy to hit when sharing an egress IP.
 		return nil, fmt.Errorf("GitHub API rate limit reached (60 requests per hour); please try again later")
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("repository %s is not accessible or has no stable release yet", Repo)
+		return nil, fmt.Errorf("%w: repository %s is not accessible or has no stable release yet", ErrNoRelease, Repo)
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("GitHub returned %d", resp.StatusCode)
 	}

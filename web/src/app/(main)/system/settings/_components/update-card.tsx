@@ -327,10 +327,13 @@ export function UpdateCard() {
           <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
             <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
             {t("settings.githubUnavailablePrefix")}
-            {info.error}
-            {"　"}
+            {info.error}{" "}
             {t("settings.retryUpdateNetwork")}
           </p>
+        )}
+
+        {info?.no_release && (
+          <p className="text-xs text-muted-foreground">{t("settings.noReleaseYet", { repo: info.repo })}</p>
         )}
 
         {info && !info.comparable && info.reason && (

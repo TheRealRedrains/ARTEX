@@ -797,6 +797,10 @@ export const settingsMessages = {
     "读取更新网络设置失败：{{message}}",
     "Could not load update network settings: {{message}}",
   ],
+  "settings.noReleaseYet": [
+    "{{repo}} 尚未发布任何版本。更新方式：拉取最新代码后重新构建（docker compose up -d --build）。",
+    "{{repo}} has no published releases yet. To update, pull the latest code and rebuild (docker compose up -d --build).",
+  ],
   "settings.nonReleaseVersion": [
     "当前版本 {{version}} 不是正式发布版本，已禁用一键更新",
     "Version {{version}} is not an official release. One-click updates are disabled.",
