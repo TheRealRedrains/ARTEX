@@ -48,13 +48,15 @@ test("translation resources are complete and preserve interpolation parameters",
   }
 });
 
-test("instances start in Chinese, switch synchronously and remain isolated", async () => {
+test("instances start in English, switch synchronously and remain isolated", async () => {
   const first = createAppI18n();
   const second = createAppI18n();
+  assert.equal(first.t("auth.login"), "Sign in");
+  await first.changeLanguage("zh-CN");
   assert.equal(first.t("auth.login"), "登录");
+  assert.equal(second.t("auth.login"), "Sign in");
   await first.changeLanguage("en");
   assert.equal(first.t("auth.login"), "Sign in");
-  assert.equal(second.t("auth.login"), "登录");
   assert.equal(first.t("mention.searchType", { kind: "Endpoint" }), "Search Endpoint");
   assert.equal(first.t("pagination.range", { from: 1, to: 10, total: 23 }), "1–10 of 23 records");
   assert.equal(first.t("pagination.range", { from: 1, to: 1, total: 1, count: 1 }), "1–1 of 1 record");
@@ -64,8 +66,10 @@ test("instances start in Chinese, switch synchronously and remain isolated", asy
 });
 
 test("unsupported saved locale values use the deterministic static default", () => {
-  for (const value of [undefined, null, "", "fr", "corrupted", "zh-TW"]) assert.equal(resolveLocale(value), "zh-CN");
-  for (const value of ["en", "en-US", "EN-gb"]) assert.equal(resolveLocale(value), "en");
+  for (const value of [undefined, null, "", "fr", "corrupted", "en", "en-US", "EN-gb"])
+    assert.equal(resolveLocale(value), "en");
+  // Chinese is used only when explicitly selected.
+  for (const value of ["zh", "zh-CN", "ZH-cn", "zh-TW"]) assert.equal(resolveLocale(value), "zh-CN");
 });
 
 test("localized error text keeps raw server details as fallback", async () => {
@@ -74,10 +78,16 @@ test("localized error text keeps raw server details as fallback", async () => {
   const raw = "original server detail";
   assert.equal(localizedError(raw, i18n.t.bind(i18n)), raw);
   assert.equal(localizedError("auth.passwordMismatch", i18n.t.bind(i18n)), "The passwords do not match");
-  const structured = Object.assign(new Error("密码长度至少 8 位"), { code: "password_too_short", params: { min: 8 } });
+  const structured = Object.assign(new Error("Password must be at least 8 characters long (raw server text)"), {
+    code: "password_too_short",
+    params: { min: 8 },
+  });
   assert.equal(localizedError(structured, i18n.t.bind(i18n)), "Password must contain at least 8 characters");
   structured.code = "future_error";
-  assert.equal(localizedError(structured, i18n.t.bind(i18n)), "密码长度至少 8 位");
+  assert.equal(
+    localizedError(structured, i18n.t.bind(i18n)),
+    "Password must be at least 8 characters long (raw server text)",
+  );
 });
 
 test("settings search accepts both languages independently of the display language", async () => {
@@ -106,10 +116,12 @@ test("settings translation callbacks read the active provider's language after s
   }
   assert.equal(
     renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(Probe))),
-    "<span>系统与账号</span>",
+    "<span>System and account</span>",
   );
-  await i18n.changeLanguage("en");
+  await i18n.changeLanguage("zh-CN");
   // In-flight callbacks do not retain the language from the original render.
+  assert.equal(callback("settings.category.system"), "系统与账号");
+  await i18n.changeLanguage("en");
   assert.equal(callback("settings.category.system"), "System and account");
   assert.equal(callback("settings.workerTotal", { count: 1 }), "Total: 1 Worker session");
   assert.equal(callback("settings.workerTotal", { count: 3 }), "Total: 3 Worker sessions");
@@ -190,7 +202,7 @@ test("overview and conversation counts use English singular and plural forms", a
     assert.equal(i18n.t(key, { count: 1 }), singular);
     assert.equal(i18n.t(key, { count: 2 }), plural);
   }
-  assert.equal(i18n.t("overview.deleteConversation", { title: "用户的名称" }), "Delete conversation “用户的名称”?");
+  assert.equal(i18n.t("overview.deleteConversation", { title: "User's title" }), "Delete conversation “User's title”?");
 });
 
 test("render translations invalidate caches while lifecycle translations keep a stable identity", async () => {
@@ -218,37 +230,38 @@ test("render translations invalidate caches while lifecycle translations keep a 
       throw new Error(`Unexpected dependency: ${id}`);
     },
   });
-  const chinese = exports.useLiveTranslation();
-  assert.equal(chinese.t("settings.category.system"), "系统与账号");
-  await i18n.changeLanguage("en");
   const english = exports.useLiveTranslation();
-  // React Compiler can now invalidate text cached against the render function.
-  assert.notEqual(english.t, chinese.t);
   assert.equal(english.t("settings.category.system"), "System and account");
+  await i18n.changeLanguage("zh-CN");
+  const chinese = exports.useLiveTranslation();
+  // React Compiler can now invalidate text cached against the render function.
+  assert.notEqual(chinese.t, english.t);
+  assert.equal(chinese.t("settings.category.system"), "系统与账号");
   // Switching languages does not retrigger effects that populate editable fields.
-  assert.equal(english.liveT, chinese.liveT);
-  assert.equal(chinese.liveT("settings.category.system"), "System and account");
+  assert.equal(chinese.liveT, english.liveT);
+  assert.equal(english.liveT("settings.category.system"), "系统与账号");
 });
 
 test("execution labels switch language without translating cached commands or tool output", async () => {
   const { formatToolDetail, toolInputText } = loadSource("../lib/execution-display.ts");
   const i18n = createAppI18n();
-  const command = 'printf "用户输入"';
-  const output = "原始工具输出\nAI 输出也保持原文";
+  const command = 'printf "user input"';
+  const output = "raw tool output\nAI output also stays verbatim";
   const parts = [
-    { kind: "command", text: JSON.stringify({ command, description: "原始描述" }) },
+    { kind: "command", text: JSON.stringify({ command, description: "original description" }) },
     { kind: "output", text: output },
   ];
+  assert.equal(
+    formatToolDetail(parts, "Bash", false, i18n.t.bind(i18n)),
+    `【Command】\n${command}\n\n【Output ✓】\n${output}`,
+  );
+  await i18n.changeLanguage("zh-CN");
   assert.equal(
     formatToolDetail(parts, "Bash", false, i18n.t.bind(i18n)),
     `【命令】\n${command}\n\n【输出 ✓】\n${output}`,
   );
   await i18n.changeLanguage("en");
-  assert.equal(
-    formatToolDetail(parts, "Bash", false, i18n.t.bind(i18n)),
-    `【Command】\n${command}\n\n【Output ✓】\n${output}`,
-  );
-  assert.equal(toolInputText("Bash", '{"command":"echo 中文'), "echo 中文");
+  assert.equal(toolInputText("Bash", '{"command":"echo hello'), "echo hello");
   assert.equal(toolInputText("Read", parts[0].text), parts[0].text);
   assert.equal(
     formatToolDetail([{ kind: "output", text: "", failed: true }], "Bash", true, i18n.t.bind(i18n)),
@@ -288,15 +301,34 @@ test("schedule windows, counts and stored system messages follow the selected la
   );
   assert.equal(en.nextWindowLabel("2026-11-10T10:00:00Z", "Asia/Shanghai"), "11/10/2026, 18:00");
   assert.equal(en.nextWindowLabel("2026-11-10T10:00:00Z", "invalid-zone"), en.formatTime("2026-11-10T10:00:00Z"));
+  // legacy-compat: stored history and older servers use Chinese messages.
   assert.equal(en.scheduleErrorText("手动立即运行"), "Manually started immediately");
   assert.equal(en.scheduleErrorText("任务 #42 已结束，无法立即运行"), "Task #42 has ended and cannot run immediately");
   assert.equal(
     en.scheduleErrorText("任务 #42: 状态读取失败; 任务 #43: 人工暂停优先"),
     "Task #42: Could not read task state; Task #43: Manual pause takes priority",
   );
-  const original = "用户的计划与备注，包含 start_time";
+  const original = "User schedule and notes, including start_time";
   assert.equal(en.scheduleErrorText(original), original);
   assert.equal(en.scheduleErrorText("任务 #42：unknown original detail"), "Task #42: unknown original detail");
+  // English server messages map back to the catalog and render in Chinese when selected.
+  const zhText = i18n.getFixedT("zh-CN");
+  assert.equal(
+    en.scheduleErrorText("Task #42 has ended and cannot run immediately"),
+    "Task #42 has ended and cannot run immediately",
+  );
+  assert.equal(zh.scheduleErrorText("Manually started immediately"), zhText("schedule.runtime.manualRun"));
+  assert.equal(
+    zh.scheduleErrorText("Task #42 has ended and cannot run immediately"),
+    zhText("schedule.runtime.taskEnded", { id: "42" }),
+  );
+  assert.equal(
+    zh.scheduleErrorText("Task #42: Could not read task state; Task #43: Manual pause takes priority"),
+    [
+      zhText("schedule.runtime.taskError", { id: "42", message: zhText("schedule.runtime.stateFailed") }),
+      zhText("schedule.runtime.taskError", { id: "43", message: zhText("schedule.runtime.manualPause") }),
+    ].join("; "),
+  );
   for (const [key, singular, plural] of [
     ["schedule.started", "Started 1 task immediately", "Started 2 tasks immediately"],
     ["schedule.deleted", "Deleted 1 schedule", "Deleted 2 schedules"],
@@ -306,7 +338,7 @@ test("schedule windows, counts and stored system messages follow the selected la
     assert.equal(i18n.t(key, { count: 1 }), singular);
     assert.equal(i18n.t(key, { count: 2 }), plural);
   }
-  assert.equal(i18n.t("inlineEditor.fieldLabel", { field: "Notes", label: "用户计划" }), "Notes for 用户计划");
+  assert.equal(i18n.t("inlineEditor.fieldLabel", { field: "Notes", label: "Nightly scan" }), "Notes for Nightly scan");
 });
 
 test("notification fields and filters translate without changing API values or template syntax", async () => {
@@ -341,21 +373,27 @@ test("notification fields and filters translate without changing API values or t
   });
   assert.ok(help.includes("{{.Title}}"));
   assert.ok(help.includes("{{json .Xxx}} instead of {{.Xxx}}"));
+  // legacy-compat: older servers return Chinese messages.
   assert.equal(notificationError(new Error("缺少 Webhook 地址"), translate), "Webhook URL is required");
+  assert.equal(notificationError(new Error("Webhook URL is required"), translate), "Webhook URL is required");
   assert.equal(
     notificationError(new Error("演示模式不会发送真实通知，请在实际部署中测试"), translate),
     "Demo mode does not send notifications. Test this channel in a deployed instance.",
   );
-  assert.equal(notificationError(new Error("Webhook 地址无效: 原始错误"), translate), "Invalid webhook URL: 原始错误");
-  assert.equal(notificationError(new Error("原始第三方响应"), translate), "原始第三方响应");
   assert.equal(
-    JSON.stringify(parseKV("Authorization=Bearer abc\nX-Test=中文值")),
-    JSON.stringify({ Authorization: "Bearer abc", "X-Test": "中文值" }),
+    notificationError(new Error("Webhook 地址无效: raw error"), translate),
+    "Invalid webhook URL: raw error",
   );
+  assert.equal(notificationError(new Error("raw third-party response"), translate), "raw third-party response");
+  assert.equal(
+    JSON.stringify(parseKV("Authorization=Bearer abc\nX-Test=some value")),
+    JSON.stringify({ Authorization: "Bearer abc", "X-Test": "some value" }),
+  );
+  // Full-width commas are accepted as separators.
   assert.equal(JSON.stringify(parseIDs("1，2 3")), "[1,2,3]");
   assert.equal(
-    JSON.stringify(parseKeywords("SQL注入\nCommand execution")),
-    JSON.stringify(["SQL注入", "Command execution"]),
+    JSON.stringify(parseKeywords("SQL injection\nCommand execution")),
+    JSON.stringify(["SQL injection", "Command execution"]),
   );
   for (const [key, singular, plural] of [
     ["notify.tasks", "1 task", "2 tasks"],
@@ -370,6 +408,10 @@ test("notification fields and filters translate without changing API values or t
   await i18n.changeLanguage("zh-CN");
   assert.equal(translate(KIND_LABEL.dingtalk), "钉钉");
   assert.equal(translate(CHANNEL_FIELDS.email.find((field) => field.key === "password").label), "密码 / 授权码");
+  assert.equal(
+    notificationError(new Error("Invalid webhook URL: raw error"), translate),
+    translate("notify.runtime.webhookInvalid", { detail: "raw error" }),
+  );
 });
 
 test("task summaries, archive eligibility and category scope labels switch without altering user content", async () => {
@@ -408,6 +450,7 @@ test("task summaries, archive eligibility and category scope labels switch witho
     findings_deleted: 1,
     llm_records_deleted: 0,
   };
+  await i18n.changeLanguage("zh-CN");
   assert.match(helpers.deleteSummary(counts, translate), /任务已删除.*删除资产 1 条/);
   await i18n.changeLanguage("en");
   assert.equal(
@@ -425,12 +468,12 @@ test("task summaries, archive eligibility and category scope labels switch witho
   );
   const company = {
     scope: [
-      { kind: "domain", raw: "用户.example.com" },
-      { kind: "keyword", raw: "用户关键词" },
+      { kind: "domain", raw: "user.example.com" },
+      { kind: "keyword", raw: "user keyword" },
     ],
   };
-  assert.equal(helpers.companyScopeSummary(company, translate), "Domain: 用户.example.com · Keyword: 用户关键词");
-  assert.equal(translate("taskUI.confirmDeleteCategory", { name: "用户分类" }), "Delete category “用户分类”?");
+  assert.equal(helpers.companyScopeSummary(company, translate), "Domain: user.example.com · Keyword: user keyword");
+  assert.equal(translate("taskUI.confirmDeleteCategory", { name: "My category" }), "Delete category “My category”?");
   assert.equal(translate("taskUI.deletedTasks", { count: 1 }), "Deleted 1 task");
   assert.equal(translate("taskUI.deletedTasks", { count: 2 }), "Deleted 2 tasks");
   assert.equal(translate("taskUI.uncategorizedCount", { count: 1 }), "1 task is uncategorized.");
@@ -441,7 +484,7 @@ test("task summaries, archive eligibility and category scope labels switch witho
   for (const kind of ["exact_domain", "exact_ip", "exact_url", "fuzzy_domain", "fuzzy_ip", "fuzzy_url", "cidr"])
     assert.ok(Object.hasOwn(resources.en.translation, `taskUI.assetRule.${kind}`));
   const upload = tree.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "appendUploads");
-  assert.ok(upload.getText(tree).includes("worker 可用 Read/Bash 按路径打开"));
+  assert.ok(upload.getText(tree).includes("the worker can open these by path with Read/Bash"));
 });
 
 test("task runtime validation preserves unknown details and schedule validation remains bilingual", async () => {
@@ -449,12 +492,20 @@ test("task runtime validation preserves unknown details and schedule validation 
   const i18n = createAppI18n();
   await i18n.changeLanguage("en");
   const translate = i18n.t.bind(i18n);
+  // legacy-compat: older servers return Chinese messages.
   assert.equal(taskError(new Error("分类名称已存在"), translate), "A category with this name already exists");
+  assert.equal(
+    taskError(new Error("A category with this name already exists"), translate),
+    "A category with this name already exists",
+  );
   assert.equal(taskError(new Error("备注最多 200 个字符"), translate), "Notes must be 200 characters or fewer");
   assert.equal(taskError(new Error("截止日期不能早于开始日期"), translate), "End date cannot be before start date");
-  assert.equal(taskError(new Error("原始系统或第三方详细信息"), translate), "原始系统或第三方详细信息");
+  assert.equal(taskError(new Error("raw system or third-party detail"), translate), "raw system or third-party detail");
   assert.equal(translate("taskUI.phase.snapshot_database"), "Creating database snapshot");
   await i18n.changeLanguage("zh-CN");
   assert.equal(taskError(new Error("备注最多 200 个字符"), translate), "备注最多 200 个字符");
+  // English server messages render in Chinese when Chinese is selected.
+  assert.equal(taskError(new Error("Notes must be 200 characters or fewer"), translate), "备注最多 200 个字符");
+  assert.equal(taskError(new Error("A category with this name already exists"), translate), "分类名称已存在");
   assert.equal(translate("taskUI.phase.snapshot_database"), "创建数据库快照");
 });

@@ -14,7 +14,7 @@ func TestApplyOnWire(t *testing.T) {
 		{"configured", " Captured-UA/1.0 ", "Captured-UA/1.0"},
 		{"whitespace", "   ", ""},
 		{"injection", "ok\r\nX-Injected: yes", ""},
-		{"non-ascii", "客户端", ""},
+		{"non-ascii", "cli\u00e9nt\u00e8", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ARTEX_HTTP_USER_AGENT", tc.value)

@@ -28,7 +28,7 @@ func (s *Server) generateFindingReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.NodeID == nil || *f.NodeID <= 0 {
-		writeErr(w, http.StatusConflict, "漏洞没有可用的探索节点，无法生成复现步骤")
+		writeErr(w, http.StatusConflict, "the finding has no usable exploration node; cannot generate reproduction steps")
 		return
 	}
 	reporter, err := s.m.pg.GetAgentByKey("reporter")
@@ -37,7 +37,7 @@ func (s *Server) generateFindingReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reporter == nil || !reporter.Enabled {
-		writeErr(w, http.StatusConflict, "报告 Agent 未启用，请在 Agent 管理中启用 reporter")
+		writeErr(w, http.StatusConflict, "the reporter Agent is not enabled; enable reporter in Agent management")
 		return
 	}
 	if s.resolveChatAgent(&db.Conversation{AgentKey: reporter.Key}) == nil {
@@ -45,7 +45,7 @@ func (s *Server) generateFindingReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.ctx.Err() != nil {
-		writeErr(w, http.StatusServiceUnavailable, "服务正在停止")
+		writeErr(w, http.StatusServiceUnavailable, "the service is shutting down")
 		return
 	}
 
@@ -58,18 +58,18 @@ func (s *Server) generateFindingReport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	message := manualFindingReportMessage(f, taskID)
-	conversation, err := s.m.pg.CreateConversation("reporter", fmt.Sprintf("漏洞报告 · finding#%d", f.ID), nil)
+	conversation, err := s.m.pg.CreateConversation("reporter", fmt.Sprintf("Finding report · finding#%d", f.ID), nil)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "创建报告对话失败: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, "failed to create report conversation: "+err.Error())
 		return
 	}
 	if err := s.m.pg.SetFindingReportConversationID(f.ID, conversation.ID); err != nil {
-		writeErr(w, http.StatusInternalServerError, "关联报告对话失败: "+err.Error())
+		writeErr(w, http.StatusInternalServerError, "failed to link report conversation: "+err.Error())
 		return
 	}
 	s.StartTriggeredRunWithConversation(
 		"reporter",
-		fmt.Sprintf("人工生成步骤与报告 · finding#%d", f.ID),
+		fmt.Sprintf("Manually generated steps and report · finding#%d", f.ID),
 		message,
 		taskID,
 		false,
@@ -87,13 +87,13 @@ func (s *Server) generateFindingReport(w http.ResponseWriter, r *http.Request) {
 
 func manualFindingReportMessage(f *db.DBFinding, taskID int64) string {
 	var b strings.Builder
-	b.WriteString("【人工重新生成步骤与报告】这是一个已经登记的漏洞，请补生成该漏洞的结构化复现步骤和完整详细报告；不要创建新的漏洞记录，也不要修改或删除原始证据。\n")
-	fmt.Fprintf(&b, "独立漏洞记录 ID（finding_id）=%d；探索节点 ID（finding_node_id）=%d。\n", f.ID, *f.NodeID)
+	b.WriteString("[Manual regeneration of steps and report] This is an already registered finding. Generate its structured reproduction steps and a complete, detailed report; do not create a new finding record, and do not modify or delete the original evidence.\n")
+	fmt.Fprintf(&b, "Independent finding record ID (finding_id)=%d; exploration node ID (finding_node_id)=%d.\n", f.ID, *f.NodeID)
 	if taskID > 0 {
-		fmt.Fprintf(&b, "来源任务 ID=%d。\n", taskID)
+		fmt.Fprintf(&b, "Source task ID=%d.\n", taskID)
 	}
-	b.WriteString("先读取 get_finding_traffic(finding_id) 的当前证据清单及 version，再读取节点详情和任务执行记录；只使用实际保存的请求、响应和执行证据，不臆造步骤或数据包。\n")
-	b.WriteString("报告必须包含“概述”“影响与危害”“受影响范围”“复现步骤”“根因分析”“修复建议”，并在复现步骤中按“步骤 1、步骤 2 …”完整展开。数据包只能引用该漏洞已绑定的真实流量。\n")
-	b.WriteString("最后调用 update_finding_report：finding_id 使用探索节点 ID，evidence_version 使用刚读取的证据版本；报告正文保存为 Markdown。")
+	b.WriteString("First read the current evidence list and version from get_finding_traffic(finding_id), then read the node details and the task execution record; use only the requests, responses and execution evidence actually saved, and never invent steps or packets.\n")
+	b.WriteString("The report must include \"Overview\", \"Impact\", \"Affected Scope\", \"Reproduction Steps\", \"Root Cause Analysis\" and \"Remediation\", and the reproduction steps must be fully laid out as \"Step 1, Step 2, ...\". Packets may only cite real traffic already bound to this finding.\n")
+	b.WriteString("Finally call update_finding_report: use the exploration node ID as finding_id and the evidence version you just read as evidence_version; save the report body as Markdown.")
 	return b.String()
 }

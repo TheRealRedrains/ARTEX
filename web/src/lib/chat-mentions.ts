@@ -1,3 +1,5 @@
+// `label` is the Chinese name of each kind: it is a search alias for Chinese-language users
+// and (legacy-compat) the kind used by legacy Chinese tokens such as `@[漏洞#12 ...]`.
 export const mentionKinds = [
   { kind: "finding", label: "漏洞", alias: "finding", english: "Finding" },
   { kind: "asset", label: "资产", alias: "asset", english: "Asset" },
@@ -52,7 +54,7 @@ export function mentionSearch(query: string) {
 
 export function mentionToken(item: ChatMention) {
   const label = item.label
-    .replace(/[[\]]/g, (char) => (char === "[" ? "（" : "）"))
+    .replace(/[[\]]/g, (char) => (char === "[" ? "(" : ")"))
     .replace(/\s+/g, " ")
     .slice(0, 100);
   // Stored message syntax is independent of the selected display language.
@@ -60,14 +62,14 @@ export function mentionToken(item: ChatMention) {
 }
 
 export function selectedMentions(value: string, translate?: (key: string) => string) {
-  // Keep recognizing Chinese tokens in saved drafts and conversation history.
+  // legacy-compat: keep recognizing legacy Chinese-kind tokens in saved drafts and conversation history.
   return [
     ...value.matchAll(
       /@\[(finding|asset|company|endpoint|ip|app|root_domain|subdomain|service|漏洞|资产|企业|接口|IP|应用|域名|子域名|服务)#([0-9]+)(?: ([^\]\r\n]*))?\]/g,
     ),
   ].map((match) => {
     const entry = mentionKinds.find((item) => item.kind === match[1] || item.label === match[1]);
-    const label = translate ? translate(`mention.${entry?.kind ?? "asset"}`) : (entry?.label ?? match[1]);
+    const label = translate ? translate(`mention.${entry?.kind ?? "asset"}`) : (entry?.english ?? match[1]);
     return {
       token: match[0],
       label: `${label} #${match[2]}${match[3] ? ` · ${match[3]}` : ""}`,

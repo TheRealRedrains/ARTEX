@@ -19,7 +19,7 @@ import { type UITranslate, useUITranslation } from "@/i18n/use-ui-translation";
 import { api } from "@/lib/api";
 import type { AssetInterceptKind, AssetInterceptRule } from "@/lib/types";
 
-// ---- kind 元信息 ----
+// ---- kind metadata ----
 
 const KIND_OPTIONS = (
   ui: UITranslate,
@@ -113,7 +113,7 @@ type RuleForm = {
 
 const defaultForm = (): RuleForm => ({ enabled: true, kind: "fuzzy_domain", pattern: "", note: "" });
 
-// 前端轻校验（与后端一致：仅 exact_ip / cidr 做格式校验，其余交后端）。
+// Lightweight frontend validation (same as the backend: only exact_ip / cidr are format-checked, the rest is left to the backend).
 function frontValidate(form: RuleForm, ui: UITranslate): string | null {
   const p = form.pattern.trim();
   if (!p) return ui("screen.97d507c72efaa8");

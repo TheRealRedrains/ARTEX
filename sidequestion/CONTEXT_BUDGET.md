@@ -1,60 +1,60 @@
-# 旁路长对话与上下文预算
+# Long side-question conversations and context budget
 
-2026-09-11 修复。原实现将请求 JSON 的字符数直接视为 token，并继承主任务的 32K 输出预留，因此 HTML、JS 和工具结果较多时会提前拒绝正常旁路问题。
+Fixed on 2026-09-11. The original implementation treated the character count of the request JSON directly as tokens and inherited the main task's 32K output reservation, so normal side questions were rejected prematurely when there was a lot of HTML, JS, or tool output.
 
-## 开源实现核对
+## Review of open-source implementations
 
-- [Grok CLI 旁路上下文](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/agent/agent.ts#L739)：从最近的用户、助手文本中摘取片段，字符预算约 2000，每条至多截取 400 字符。未在此路径维护连续旁路问答历史。
-- [Grok CLI 独立请求](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/utils/side-question.ts)：独立取消信号；模型支持时输出上限为 2048 tokens；不提供工具。
-- [Grok CLI 主会话压缩](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/agent/compaction.ts)：估算 token、保留近期内容、把新内容更新进旧摘要，并处理跨回合截断。
-- [OpenCode 会话压缩](https://github.com/anomalyco/opencode/blob/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b/packages/core/src/session/compaction.ts)：完整请求估算、输出/缓冲预留、近期内容加滚动摘要、无工具摘要请求；该实现默认近期预算 8000、摘要输出上限 4096 tokens。
-- [OpenCode 溢出恢复](https://github.com/anomalyco/opencode/blob/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b/packages/core/src/session/runner/llm.ts)：尚未开始助手输出时才尝试溢出恢复，恢复后的调用不再进入同一溢出恢复路径。
+- [Grok CLI side-question context](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/agent/agent.ts#L739): extracts excerpts from recent user and assistant text, with a character budget of about 2000 and at most 400 characters per entry. This path does not maintain a continuous side Q&A history.
+- [Grok CLI independent request](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/utils/side-question.ts): independent cancellation signal; output capped at 2048 tokens when the model supports it; no tools provided.
+- [Grok CLI main-session compaction](https://github.com/superagent-ai/grok-cli/blob/fb97af83f06dca873281d60168430f06c8de6324/src/agent/compaction.ts): estimates tokens, keeps recent content, folds new content into the previous summary, and handles truncation across turns.
+- [OpenCode session compaction](https://github.com/anomalyco/opencode/blob/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b/packages/core/src/session/compaction.ts): full-request estimation, output/buffer reservation, recent content plus a rolling summary, tool-free summary requests; by default this implementation uses a recent budget of 8000 and a summary output cap of 4096 tokens.
+- [OpenCode overflow recovery](https://github.com/anomalyco/opencode/blob/b3f1a96c6dd7adeb28b36dd11add1998fc84d67b/packages/core/src/session/runner/llm.ts): overflow recovery is only attempted before assistant output has started, and the recovered call does not re-enter the same overflow recovery path.
 
-ARTEX 借鉴独立输出预算、近期内容与滚动摘要、有限恢复的做法。保持 norma v0.3.6 的结构化消息与工具配对，不照搬 Grok 的文本摘录；不把 OpenCode 的主会话压缩事件写入 ARTEX 主 transcript。
+ARTEX adopts the independent output budget, recent content with a rolling summary, and bounded recovery. It keeps norma v0.3.6's structured messages and tool pairing, does not copy Grok's text excerpts, and does not write OpenCode-style main-session compaction events into the ARTEX main transcript.
 
-## 请求预算与执行
+## Request budget and execution
 
-- 消息沿用 norma 的按内容块 UTF-8 字节估算及 4/3 余量；额外计入系统提示、工具 schema 和消息封装开销。估算不是模型精确 token 计数。
-- 旁路输出默认最多 8192 tokens，也不超过主配置已设的输出上限。可用服务环境变量 `ARTEX_BTW_MAX_OUTPUT_TOKENS` 设置 256–32768 的上限；不会修改产品默认模型或主任务参数。
-- 输入预算为上下文窗口减去输出上限和安全余量；未知窗口使用平台默认 200K。安全余量为窗口的 5%，最小 128、最大 8192 tokens。
-- 成功问答按递增序号每批最多加载 20 组。最多保留 20 组原文，其 token 预算最多为输入预算的 1/4，且不超过 16K。
-- 超额问答更新到滚动摘要。摘要带历史来源与上下文时间；历史助手回答不等同于新的工具证据，冲突时优先依据最新主快照。
-- 主上下文仍过长时，仅摘要副本中的旧消息，近期最多保留 8K tokens；截取点不会拆开工具调用与结果。过大的单组会整体进入摘要。
-- 摘要输入按实际剩余窗口进行 UTF-8 安全分块，首次输出上限 2048 tokens。空摘要、截断或摘要过长时，用原材料自动重试一次：输出预算提高到 8192 tokens，并要求正文精简到 600 tokens 内。分块提前预留重试所需的输出和提示词空间；不把失败的半段摘要当作下一次输入。工具调用和 Provider 错误直接失败，任何不合格摘要均不写缓存。单次旁路最多 12 次摘要调用（含重试），并受同一 120 秒超时限制；达到上限会明确失败，不无限循环。
-- 若模型首次返回上下文超限且尚未输出文本或工具调用，进一步缩减后最多重试一次；若估算大小没有下降，立即停止恢复。其他模型错误和部分流式输出不触发该恢复。
-- 所有已取得用量，包括摘要、失败尝试和取消时的用量，累加到同一旁路请求。Provider 不返回用量时仍只能记录零，不能把估算伪装成实际用量。
+- Messages use norma's per-content-block UTF-8 byte estimate with a 4/3 margin; system prompts, tool schemas, and message envelope overhead are counted on top. The estimate is not an exact model token count.
+- Side-question output is capped at 8192 tokens by default and never exceeds the output cap already set in the main configuration. The service environment variable `ARTEX_BTW_MAX_OUTPUT_TOKENS` can set a cap between 256 and 32768; it does not change the product's default model or the main task's parameters.
+- The input budget is the context window minus the output cap and a safety margin; an unknown window uses the platform default of 200K. The safety margin is 5% of the window, at least 128 and at most 8192 tokens.
+- Successful Q&A is loaded in increasing ordinal order, at most 20 pairs per batch. At most 20 pairs are kept verbatim, with a token budget of at most 1/4 of the input budget and no more than 16K.
+- Q&A beyond that is folded into the rolling summary. The summary carries its historical source and context time; earlier assistant answers are not equivalent to new tool evidence, and the latest main snapshot takes precedence on conflict.
+- When the main context is still too long, only the older messages in the copy are summarized, keeping at most 8K tokens of recent content; the cut point never separates a tool call from its result. An oversized single group goes into the summary as a whole.
+- Summary input is split into UTF-8-safe chunks based on the actual remaining window, with a first output cap of 2048 tokens. On an empty summary, truncation, or an overlong summary, it automatically retries once with the original material: the output budget is raised to 8192 tokens and the body is required to be condensed to within 600 tokens. Chunking reserves the output and prompt space needed for the retry in advance; a failed partial summary is never used as the next input. Tool calls and Provider errors fail immediately, and no non-conforming summary is ever written to the cache. A single side question makes at most 12 summary calls (including retries), subject to the same 120-second timeout; reaching the limit fails explicitly instead of looping forever.
+- If the model's first response reports a context overflow and no text or tool calls have been produced yet, the request is reduced further and retried at most once; if the estimated size does not decrease, recovery stops immediately. Other model errors and partial streaming output do not trigger this recovery.
+- All usage obtained, including summaries, failed attempts, and usage at cancellation, is accumulated onto the same side-question request. When the Provider returns no usage, only zero can be recorded; estimates are never passed off as actual usage.
 
-## 持久化与界面
+## Persistence and UI
 
-`side_question_sessions.memory` 保存旧问答摘要、覆盖的 ordinal，以及按快照身份缓存的主上下文摘要。`side_question_requests.context_info` 保存准备阶段、实际回放组数、摘要使用情况和预算估算。
+`side_question_sessions.memory` stores the summary of older Q&A, the ordinals it covers, and main-context summaries cached by snapshot identity. `side_question_requests.context_info` stores the preparation phase, the number of groups actually replayed, summary usage, and budget estimates.
 
-摘要只在原请求仍运行且清理版本匹配时保存；清空同时清除缓存，迟到写入不会恢复已清理数据。新快照不复用旧快照摘要。摘要字段随 v3 任务归档保存；恢复旧 v3 缺失字段时补空对象，v1/v2 继续兼容。
+A summary is only saved while the original request is still running and the clear version matches; clearing also clears the cache, so late writes cannot restore cleared data. A new snapshot does not reuse an old snapshot's summary. Summary fields are saved with the v3 task archive; when restoring an older v3 archive missing those fields, empty objects are filled in, and v1/v2 remain compatible.
 
-POST 先接纳并返回请求，准备与压缩在后台执行，不持有准入锁或数据库事务。SSE/历史显示准备、整理问答、压缩副本、回答阶段；压缩失败作为该旁路请求的失败终态保存。前端保留错误并恢复本次失败问题的草稿，不用悬浮通知遮挡输入框；历史轮询不再清掉提交错误。
+POST first admits and returns the request; preparation and compaction run in the background without holding the admission lock or a database transaction. SSE/history show the preparing, organizing Q&A, compacting copy, and answering phases; a compaction failure is saved as that side request's failed terminal state. The frontend keeps the error and restores the failed question as a draft, without covering the input box with a floating notification; history polling no longer clears submission errors.
 
-## 2026-11-11 摘要失败排查
+## 2026-11-11 summary failure investigation
 
-原来的“旁路摘要未完整生成，请重试”合并了空正文、`max_tokens` / `length` 截断和工具调用三个不同原因，任一摘要分块失败都会阻止正式回答。首次提问遇到过长主快照也会触发摘要，不仅是旁路历史超过 20 组时。固定 2048 tokens 且没有摘要恢复，使用户手动重试仍可能重走相同失败路径。
+The former "side-question summary incomplete, please retry" message conflated three different causes: an empty body, `max_tokens` / `length` truncation, and tool calls; any failing summary chunk blocked the actual answer. An overlong main snapshot also triggers summarization on the very first question, not only when the side history exceeds 20 pairs. A fixed 2048 tokens with no summary recovery meant a manual retry by the user could go down the same failure path again.
 
-`Thinking=disabled` 是请求意图，不能保证所有兼容端点停止推理。例如当前 norma v0.4.3 的 Chat Completions 适配器仍透传 profile 的 `reasoning_effort`；推理可能消耗输出预算。提高恢复预算用于容纳这种情况，摘要正文仍须符合原有 2200 tokens 估算上限。最终错误现在区分输出截断（含预算及停止原因）、无正文、工具调用和摘要过长。
+`Thinking=disabled` expresses request intent and cannot guarantee that every compatible endpoint stops reasoning. For example, the Chat Completions adapter in the current norma v0.4.3 still passes through the profile's `reasoning_effort`; reasoning can consume the output budget. The raised recovery budget accommodates this, while the summary body must still fit the existing 2200-token estimate cap. Final errors now distinguish output truncation (including budget and stop reason), no body, tool calls, and an overlong summary.
 
-以上是代码路径和模拟 Provider 回归所确认的失败机制。本地测试库没有旁路请求或对应模型调用记录，不能据此判定用户现场具体属于哪一类，也不能量化发生频率。
+The failure mechanisms above were confirmed through code paths and simulated-Provider regression tests. The local test database has no side-question requests or corresponding model call records, so it cannot determine which category a user's field failure belongs to, nor quantify how often it occurs.
 
-本次验证：`go test -race ./sidequestion -count=1` 和后端构建通过；新增用例覆盖空正文、仅思考、两种截断原因、摘要过长的恢复，以及 UTF-8 多分块、32K/200K 窗口、取消、共享调用上限、失败用量和缓存完整性。隔离 PostgreSQL 下运行旁路及归档相关的 db/server/agent 测试，33 个测试及子测试通过、无跳过。`TestSideTaskArchiveVersions`（含三个子测试）和 `TestSideTaskContextModelUnavailableIsDistinct` 失败；通过 Go overlay 使用起始提交 `5860bf8` 的摘要代码与测试重跑，失败项及通过数一致，属于已有基线问题。本次未调用真实模型或部署服务。
+Validation for this change: `go test -race ./sidequestion -count=1` and the backend build pass; new cases cover recovery from an empty body, thinking only, both truncation causes, and an overlong summary, as well as UTF-8 multi-chunking, 32K/200K windows, cancellation, the shared call cap, usage on failure, and cache integrity. Under an isolated PostgreSQL, the side-question and archive-related db/server/agent tests ran: 33 tests and subtests passed with no skips. `TestSideTaskArchiveVersions` (with three subtests) and `TestSideTaskContextModelUnavailableIsDistinct` fail; rerunning with the starting commit `5860bf8`'s summary code and tests via a Go overlay gives the same failures and pass count, so they are pre-existing baseline issues. No real model was called and no service was deployed for this change.
 
-## 验证记录
+## Validation record
 
-- 19/20/21/50 组回放、跨 20 组旧结论保留、摘要缓存重启复用：自动化通过。
-- 超长中文回答和代码上下文、分块请求预算、工具配对、快照不变、新快照缓存失效：自动化通过。
-- 摘要失败/取消/截断/超长/工具返回、清空竞争、调用上限、仅一次溢出恢复及部分流不重试：自动化通过。
-- 独立 PostgreSQL 的分页、重启、v1/v2/v3 归档、摘要缓存与预算元数据归档恢复、旧 v3 缺少新字段、20 个父会话共享四个并发名额：通过。
-- Go 候选服务构建、前端 TypeScript 检查、修改组件的 Biome 检查，以及独立目录中的 Next.js 生产构建：通过。
-- 内置浏览器使用独立 UI 夹具，在 1280×720 和 390×844 验证整理阶段、摘要范围提示、失败后草稿恢复、无悬浮错误通知、无横向溢出和控制台无错误。临时夹具已移除。
-- 只读回放本机现有 Worker 快照，新预算检查通过；例如 Worker #3 的 293085 字符快照不再被本地字符计数误判拒绝。此项没有外部模型调用。
-- 本次将私有 Worker 快照发送到 Grok 的真实对话测试被自动审批审查拒绝，未执行，不作为通过项。
-- 2026-09-11 00:37 按用户要求重启本机后端，沿用原数据库、数据目录和登录配置。运行文件与候选二进制 SHA-256 一致；后端及前端代理的 `/api/health` 均返回正常。
+- Replay of 19/20/21/50 groups, retention of old conclusions across 20 groups, summary cache reuse after restart: automated, passing.
+- Very long non-English answers and code context, chunked request budget, tool pairing, unchanged snapshots, cache invalidation on new snapshots: automated, passing.
+- Summary failure/cancellation/truncation/overlength/tool return, clear races, call cap, only one overflow recovery, and no retry on partial streams: automated, passing.
+- Under an independent PostgreSQL: pagination, restart, v1/v2/v3 archives, archive restore of summary cache and budget metadata, older v3 missing new fields, 20 parent sessions sharing four concurrency slots: passing.
+- Go candidate service build, frontend TypeScript check, Biome check of the modified components, and a Next.js production build in a separate directory: passing.
+- The built-in browser, using a standalone UI fixture at 1280x720 and 390x844, verified the organizing phase, the summary scope hint, draft restoration after failure, no floating error notification, no horizontal overflow, and no console errors. The temporary fixture has been removed.
+- Read-only replay of existing local Worker snapshots passed the new budget check; for example, Worker #3's 293085-character snapshot is no longer wrongly rejected by local character counting. No external model calls were made for this.
+- A real conversation test in this change that would have sent a private Worker snapshot to Grok was rejected by the automatic approval review, was not executed, and does not count as passing.
+- 2026-09-11 00:37: restarted the local backend at the user's request, reusing the original database, data directory, and login configuration. The running file's SHA-256 matches the candidate binary; `/api/health` returns OK for both the backend and the frontend proxy.
 
-验证命令（仅使用独立测试库）：
+Validation commands (using only an isolated test database):
 
 ```sh
 go test -race ./sidequestion ./db ./server -run 'TestSide|TestCheckpoint|TestSnapshot|TestBuildRequest|TestService|TestMainSide|TestTaskArchive' -count=1
@@ -63,4 +63,4 @@ npx tsc --noEmit
 npm run build -- --webpack
 ```
 
-前端生产构建使用独立副本，避免覆盖当前预览的 `.next`。候选服务位于 `/private/tmp/artex-btw-budget-candidate`，已复制到 `/private/tmp/artex-btw-preview/artex` 并启动；原二进制备份为同目录下的 `artex.before-context-budget`。
+The frontend production build used a separate copy to avoid overwriting the `.next` of the current preview. The candidate service is at `/private/tmp/artex-btw-budget-candidate`, was copied to `/private/tmp/artex-btw-preview/artex` and started; the original binary is backed up in the same directory as `artex.before-context-budget`.

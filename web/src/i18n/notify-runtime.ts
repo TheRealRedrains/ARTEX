@@ -1,8 +1,12 @@
 import type { TFunction } from "i18next";
 
 import { localizedError } from "./errors";
+import { englishCatalogMatcher } from "./fixed-ui-text";
+import { notifyMessages } from "./notify-messages";
 
 // Only recognize messages owned by ARTEX. Provider responses remain verbatim.
+// legacy-compat: the Chinese literals below match the legacy Chinese server messages;
+// the English server wording is recognized through the English catalog text.
 const messages: Record<string, string> = {
   渠道类型无效: "notify.runtime.invalidKind",
   缺少渠道名称: "notify.runtime.nameMissing",
@@ -36,11 +40,15 @@ const prefixes: [string, string][] = [
   ["渲染请求体模板失败: ", "notify.runtime.templateRender"],
   ["请求体不是合法 JSON: ", "notify.runtime.requestJson"],
 ];
+const englishNotify = englishCatalogMatcher(notifyMessages, "notify.runtime.");
+
 export function notificationError(error: unknown, translate: TFunction): string {
   const value = localizedError(error, translate);
   if (messages[value]) return translate(messages[value]);
   for (const [prefix, key] of prefixes) {
     if (value.startsWith(prefix)) return translate(key, { detail: value.slice(prefix.length) });
   }
+  const english = englishNotify(value);
+  if (english) return translate(english.key, english.values);
   return value;
 }

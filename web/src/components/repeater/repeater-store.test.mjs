@@ -87,7 +87,7 @@ test("persisted response bodies and histories are capped; live state is unchange
 
 test("serialize/deserialize preserves drafts, groups, active tab, source and response", () => {
   let workspace = defaultWorkspace();
-  workspace.groups.push({ id: "other", name: "验证", collapsed: true });
+  workspace.groups.push({ id: "other", name: "Validation", collapsed: true });
   workspace = seedWorkspace(
     workspace,
     { method: "post", url: "https://example.test/path", body: "payload", headersText: "Host: override" },
@@ -114,7 +114,7 @@ test("missing, corrupt and malformed storage recover a default group and empty t
   ]) {
     const recovered = deserializeWorkspace(raw);
     assert.equal(recovered.version, 1);
-    assert.equal(recovered.groups[0].name, "默认");
+    assert.equal(recovered.groups[0].name, "Default");
     assert.equal(recovered.tabs.length, 1);
     assert.equal(recovered.tabs[0].title, "Tab 1");
     assert.equal(recovered.tabs[0].url, "");
@@ -130,10 +130,10 @@ test("seeding always creates a new active tab in default or specified group", ()
   assert.equal(seeded.tabs[1].groupId, "default");
   assert.equal(seeded.tabs[1].title, "POST example.test:8443");
   assert.equal(seeded.activeTabId, seeded.tabs[1].id);
-  seeded.groups.push({ id: "custom", name: "验证", collapsed: true });
-  const custom = seedWorkspace(seeded, {}, { label: "证据" }, { groupId: "custom" });
+  seeded.groups.push({ id: "custom", name: "Validation", collapsed: true });
+  const custom = seedWorkspace(seeded, {}, { label: "Evidence" }, { groupId: "custom" });
   assert.equal(custom.tabs[2].groupId, "custom");
-  assert.equal(custom.tabs[2].title, "证据");
+  assert.equal(custom.tabs[2].title, "Evidence");
   assert.equal(custom.groups[1].collapsed, false);
   const background = addTab(custom, {}, { activate: false, groupId: "missing" });
   assert.equal(background.activeTabId, custom.activeTabId);
@@ -150,6 +150,7 @@ test("budget removes globally oldest history first then strips responses, preser
     saved.tabs.map((tab) => tab.history.map((item) => item.id)),
     [["3"], ["4", "2"]],
   );
+  // "中" is intentional non-ASCII (CJK) test data: multi-byte bodies must still be stripped.
   workspace.tabs[0].response = response("中".repeat(MAX_RESPONSE_CHARS));
   workspace.tabs[1].response = response("x".repeat(MAX_RESPONSE_CHARS));
   workspace.tabs[0].body = "keep this request";
@@ -167,7 +168,8 @@ test("budget removes globally oldest history first then strips responses, preser
   assert.ok(serializeWorkspace(large).length * 2 <= MAX_STORAGE_BYTES);
 });
 
-test("storage cap counts UTF-16 bytes for ASCII, Chinese and surrogate pairs", () => {
+test("storage cap counts UTF-16 bytes for ASCII, CJK and surrogate pairs", () => {
+  // "中" is intentional non-ASCII (CJK) test data for UTF-16 size accounting.
   for (const text of ["x", "中", "😀"]) {
     let workspace = defaultWorkspace();
     for (let index = 0; index < 5; index++) workspace = addTab(workspace);
@@ -175,7 +177,7 @@ test("storage cap counts UTF-16 bytes for ASCII, Chinese and surrogate pairs", (
       const body = text.repeat(MAX_RESPONSE_CHARS).slice(0, MAX_RESPONSE_CHARS);
       tab.response = response(body);
       tab.history = [entry(1, body)];
-      tab.body = `保留草稿 ${text}`;
+      tab.body = `retained draft ${text}`;
     }
     assert.ok(JSON.stringify(workspace).length * 2 > MAX_STORAGE_BYTES);
     const json = serializeWorkspace(workspace);
@@ -345,7 +347,7 @@ test("two failed storage writes report save failure through a Chinese error toas
   flush();
   assert.equal(setItem.mock.callCount(), 2);
   assert.equal(error.mock.callCount(), 1);
-  assert.match(error.mock.calls[0].arguments[0], /工作区保存失败/);
+  assert.match(error.mock.calls[0].arguments[0], /Could not save workspace/);
   assert.equal(useRepeaterStore.getState().workspace.tabs[0].body, "unsaved draft");
 });
 
@@ -432,21 +434,21 @@ test("traffic import uses captured metadata, preserves Host overrides and the fu
 
 test("traffic import rejects failed loads and blob preview markers rather than sending corrupted bodies", () => {
   const flow = { method: "POST", url: "https://example.test/", host: "example.test" };
-  assert.throws(() => requestFromTraffic("（无法加载报文）", flow), /不完整/);
+  assert.throws(() => requestFromTraffic("(could not load message)", flow), /incomplete/);
   assert.throws(
     () =>
       requestFromTraffic(
         `POST / HTTP/1.1\nHost: example.test\n\npreview\n…[truncated] @blob sha256:${"a".repeat(64)} (len=9999)`,
         flow,
       ),
-    /截断预览/,
+    /truncated/,
   );
 });
 
 test("global replay filters combine title, request, response, method, path and status", () => {
   const tab = {
     ...defaultWorkspace().tabs[0],
-    title: "上传测试",
+    title: "Upload test",
     method: "POST",
     url: "https://example.test/api/upload?q=1",
     headersText: "X-Test: RequestSecret",
@@ -454,7 +456,7 @@ test("global replay filters combine title, request, response, method, path and s
     response: response("ResponseSecret"),
   };
   const match = (patch) => matchesRepeaterFilters(tab, { ...DEFAULT_FILTERS, ...patch });
-  assert.equal(match({ query: "上传" }), true);
+  assert.equal(match({ query: "upload test" }), true);
   assert.equal(match({ query: "requestsecret" }), true);
   assert.equal(match({ query: "responseSECRET" }), true);
   assert.equal(match({ method: "POST", path: "/api/upload", response: "ResponseSecret", status: "2xx" }), true);
@@ -477,7 +479,7 @@ test("bulk move preserves draft, response and inflight requests and persists the
   const { store, writes } = setupStore(t);
   const [first, other] = store.workspace.tabs;
   store.recordSend(first.id, entry(1, "original response"));
-  store.createGroup("目标组");
+  store.createGroup("Target group");
   const groupId = useRepeaterStore.getState().workspace.groups[1].id;
   store.toggleGroupCollapsed(groupId);
   const generation = store.beginSend(first.id);
@@ -552,7 +554,7 @@ test("raw HTTP editing keeps the first line, method, path, protocol, Host and bo
     parseRawRequest("GET http://elsewhere.test/path HTTP/1.1\nHost: vhost.test\n\n", "https://old.test").url,
     "http://elsewhere.test/path",
   );
-  assert.throws(() => parseRawRequest("POST /missing-version\nHost: test\n\n"), /首行/);
+  assert.throws(() => parseRawRequest("POST /missing-version\nHost: test\n\n"), /request line/);
   assert.equal(buildRawRequest({ ...tab, rawRequest: "unfinished HTTP draft" }), "unfinished HTTP draft");
 });
 
@@ -614,11 +616,11 @@ test("raw request-target characters in query and path are preserved without WHAT
     "http://elsewhere.test/?id=1'",
   );
 
-  assert.throws(() => parseRawRequest("GET /item?id=1'#frag HTTP/1.1\nHost: example.test\n\n"), /URL 片段/);
-  assert.throws(() => parseRawRequest("GET /item# HTTP/1.1\nHost: example.test\n\n"), /URL 片段/);
+  assert.throws(() => parseRawRequest("GET /item?id=1'#frag HTTP/1.1\nHost: example.test\n\n"), /URL fragments/);
+  assert.throws(() => parseRawRequest("GET /item# HTTP/1.1\nHost: example.test\n\n"), /URL fragments/);
   assert.throws(
     () => parseRawRequest("GET http://example.test/item?id=1'#frag HTTP/1.1\nHost: example.test\n\n"),
-    /URL 片段/,
+    /URL fragments/,
   );
   assert.throws(() => parseRawRequest("GET http://example.test\\evil/path HTTP/1.1\nHost: example.test\n\n"));
 

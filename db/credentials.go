@@ -109,17 +109,17 @@ func (d *DB) SetIntelligenceSettings(ctx context.Context, recording, enabled, bi
 	}
 	if !record {
 		if enabled != nil && *enabled {
-			return fmt.Errorf("%w: 请先开启 Agent 自动记录，再开启 Agent 开关", ErrIntelligenceInvalid)
+			return fmt.Errorf("%w: turn on Agent auto-record first, then turn on the Agent switch", ErrIntelligenceInvalid)
 		}
 		if binding != nil && *binding {
-			return fmt.Errorf("%w: 请依次开启 Agent 自动记录和 Agent 开关", ErrIntelligenceInvalid)
+			return fmt.Errorf("%w: turn on Agent auto-record and then the Agent switch, in that order", ErrIntelligenceInvalid)
 		}
 		on = false
 		bind = false
 	}
 	if !on {
 		if binding != nil && *binding {
-			return fmt.Errorf("%w: 请先开启 Agent 开关，再启用绑定流量", ErrIntelligenceInvalid)
+			return fmt.Errorf("%w: turn on the Agent switch first, then enable bound traffic", ErrIntelligenceInvalid)
 		}
 		bind = false
 	}

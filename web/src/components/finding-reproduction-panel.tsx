@@ -23,8 +23,13 @@ type ReproductionStep = {
   body: string;
 };
 
+// Report headings come from the reporter agent. The Chinese alternatives are
+// legacy-compat: they match reports stored before the prompts were translated.
+const REPRODUCTION_HEADING =
+  /^##\s+(?:Reproduction steps|Steps to reproduce|Reproduction|Test process|复现步骤|测试过程|复现过程)\s*$/im;
+
 function extractSection(report: string) {
-  const match = report.match(/^##\s+(?:复现步骤|测试过程|复现过程)\s*$/im);
+  const match = report.match(REPRODUCTION_HEADING);
   if (!match || match.index === undefined) return "";
   const start = match.index + match[0].length;
   const tail = report.slice(start);
@@ -48,7 +53,8 @@ function parseSteps(report: string, fallback: string, ui: UITranslate): Reproduc
     ];
   }
 
-  const markers = [...section.matchAll(/^\s*(?:###\s*)?(?:步骤\s*)?(\d+)[.、:：)）]\s*(.+)$/gim)];
+  // legacy-compat: "步骤" and full-width punctuation match older Chinese reports.
+  const markers = [...section.matchAll(/^\s*(?:###\s*)?(?:(?:Step|步骤)\s*)?(\d+)[.、:：)）]\s*(.+)$/gim)];
   if (markers.length === 0) {
     return [{ number: 1, title: ui("screen.95454d7e6d0dea"), body: withoutPacket(section) }];
   }
@@ -238,12 +244,23 @@ export function FindingReproductionPanel({ finding, contextTask }: { finding: Fi
     [finding.evidence, finding.report, finding.summary, ui],
   );
   const [traffic, setTraffic] = React.useState<FindingTrafficBinding[] | undefined>(undefined);
-  const overviewSections = ["概述", "影响与危害", "受影响范围"]
-    .map((heading) => ({ heading, content: reportSection(finding.report ?? "", [heading]) }))
+  // Each entry lists the English heading first; the Chinese alternatives are
+  // legacy-compat for reports stored before the reporter prompt was translated.
+  const overviewSections = [
+    { heading: "Overview", aliases: ["Overview", "Summary", "概述"] },
+    { heading: "Impact", aliases: ["Impact and severity", "Impact", "影响与危害"] },
+    { heading: "Affected scope", aliases: ["Affected scope", "Scope of impact", "受影响范围"] },
+  ]
+    .map(({ heading, aliases }) => ({ heading, content: reportSection(finding.report ?? "", aliases) }))
     .filter((item) => item.content);
-  const outcome = reportSection(finding.report ?? "", ["最终结果"]);
-  const rootCause = reportSection(finding.report ?? "", ["根因分析"]);
-  const remediation = reportSection(finding.report ?? "", ["修复建议"]);
+  const outcome = reportSection(finding.report ?? "", ["Final result", "Outcome", "最终结果"]);
+  const rootCause = reportSection(finding.report ?? "", ["Root cause analysis", "Root cause", "根因分析"]);
+  const remediation = reportSection(finding.report ?? "", [
+    "Remediation",
+    "Remediation advice",
+    "Recommendations",
+    "修复建议",
+  ]);
 
   React.useEffect(() => {
     let active = true;
@@ -302,9 +319,9 @@ export function FindingReproductionPanel({ finding, contextTask }: { finding: Fi
         })}
         {outcome || rootCause || remediation ? (
           <div className="space-y-3 border-t pt-3">
-            {outcome ? <Markdown text={`## 最终结果\n\n${outcome}`} /> : null}
-            {rootCause ? <Markdown text={`## 根因分析\n\n${rootCause}`} /> : null}
-            {remediation ? <Markdown text={`## 修复建议\n\n${remediation}`} /> : null}
+            {outcome ? <Markdown text={`## Final result\n\n${outcome}`} /> : null}
+            {rootCause ? <Markdown text={`## Root cause analysis\n\n${rootCause}`} /> : null}
+            {remediation ? <Markdown text={`## Remediation\n\n${remediation}`} /> : null}
           </div>
         ) : null}
       </CardContent>
