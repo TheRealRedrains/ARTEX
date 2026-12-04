@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+#
+# Builds ARTEX entirely from the source in this repository (web UI + Go server), so the
+# image always matches your own code. docker-compose.yml uses this file.
+#
+# The plain Dockerfile is for the release pipeline, which supplies a precompiled binary.
+#
+#   docker compose up -d --build     # build from source and start (rerun after code changes)
+
+# ---- 1. Web UI: static export -------------------------------------------------
+FROM node:22-bookworm-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY web/ ./
+RUN NEXT_EXPORT=1 npx next build
+
+# ---- 2. Go server with the UI embedded ------------------------------------------
+FROM golang:1.27-bookworm AS server
+ARG ARTEX_VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web /src/web/out ./server/webui/dist
+RUN CGO_ENABLED=0 go build -tags embedui -trimpath \
+      -ldflags "-s -w -buildid= -X main.version=${ARTEX_VERSION}" \
+      -o /out/artex ./cmd/artex
+
+# ---- 3. Runtime image (same tools as the release image) ----------------------------
+FROM python:3.12-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates ripgrep curl wget vim git jq unzip \
+      tzdata \
+      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @playwright/mcp@latest @playwright/cli@latest \
+    && playwright-mcp --version \
+    && playwright-cli --help \
+    && playwright-mcp install-browser --with-deps chromium \
+    && playwright-cli install-browser chromium \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV TZ=UTC
+COPY --from=server /out/artex /app/artex
+COPY start.sh /app/start.sh
+RUN chmod +x /app/artex /app/start.sh
+COPY skills/ /app/skills/
+VOLUME ["/app/data"]
+EXPOSE 8787 8788
+ENTRYPOINT ["/app/start.sh"]
+CMD ["-addr", ":8787", "-proxy", ":8788"]

@@ -370,7 +370,7 @@ export function UpdateCard() {
             {t("settings.dockerUpdateHelpStart")}
             <span className="font-mono"> docker compose up -d </span>
             {t("settings.dockerUpdateHelpMiddle")}
-            <span className="font-mono"> docker compose pull artex &amp;&amp; docker compose up -d artex</span>.
+            <span className="font-mono"> docker compose up -d --build artex</span>.
           </p>
         )}
 
